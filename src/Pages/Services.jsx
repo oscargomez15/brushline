@@ -1,4 +1,5 @@
 import React from 'react';
+import AutoCarousel from '../Components/AutoCarousel';
 import '../Styling/Services.css';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -56,15 +57,9 @@ export const Services = () => {
           <h2>Professional Services Built Around Your Property</h2>
         </motion.div>
 
-        <div className="services-grid">
+        <AutoCarousel label="services" autoPlay={false}>
           {servicesInfo.map((service, id) => (
-            <motion.div
-              key={id}
-              initial={{ opacity: 0, y: 35 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.45, delay: id * 0.12 }}
-            >
+            <div key={id}>
               <Link to={service.route} reloadDocument={Boolean(service.cta)} className={`service-card-modern service-${service.accent}`}>
                 <div className="service-icon-wrap" aria-hidden="true">
                   <span className="service-icon-glow" />
@@ -83,9 +78,9 @@ export const Services = () => {
                   </div>
                 </div>
               </Link>
-            </motion.div>
+            </div>
           ))}
-        </div>
+        </AutoCarousel>
       </div>
     </section>
   );

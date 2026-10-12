@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import EstimateRequestModal from '../Components/EstimateRequestModal';
+import '../Styling/HomeConversion.css';
 import { trackPixelLead } from '../utils/openaiPixel';
 import { motion } from 'framer-motion';
 import {
@@ -12,13 +15,21 @@ import '../Styling/PaintingFunnel.css';
 import '../Styling/ServiceHero.css';
 
 export const Hero = () => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const launch = event => {
+      const link = event.target.closest?.('a[href="#hero-estimate"]');
+      if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault(); setContactStatus({ type: '', message: '' }); setOpen(true);
+    };
+    document.addEventListener('click', launch);
+    if (window.location.hash === '#hero-estimate') setOpen(true);
+    return () => document.removeEventListener('click', launch);
+  }, []);
   const [contactStatus, setContactStatus] = useState({ type: '', message: '' });
   const [submitting, setSubmitting] = useState(false);
 
-  const handleContactSubmit = async (event) => {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const formData = new FormData(formElement);
+  const handleContactSubmit = async (details) => {
 
     setSubmitting(true);
     setContactStatus({ type: '', message: '' });
@@ -27,13 +38,13 @@ export const Hero = () => {
       const response = await fetch('/.netlify/functions/send-contact-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(formData.entries())),
+        body: JSON.stringify(details),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || 'Failed to send request.');
       trackPixelLead();
 
-      formElement.reset();
+
       setContactStatus({
         type: 'success',
         message: 'Thanks! Your request was sent. Our team will contact you within 24 hours to discuss your project and next steps.',
@@ -49,7 +60,7 @@ export const Hero = () => {
   };
 
   return (
-    <section className='modern-hero' id='home'>
+    <section className='modern-hero homepage-modal-hero' id='home'>
       {/* Background */}
       <div className='hero-bg-overlay'></div>
 
@@ -85,7 +96,7 @@ export const Hero = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
           >
-            Premium Painting Solutions For Homes & Businesses
+            Expert Painting. A Fresh Start for Your Home.
           </motion.h1>
 
           <motion.p
@@ -93,10 +104,8 @@ export const Hero = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1 }}
           >
-            Brushline Services helps homeowners and businesses across Cape Coral,
-            Fort Myers, Naples, Estero, and Bonita Springs transform their
-            properties with clean finishes, expert craftsmanship, and dependable
-            service.
+            Interior and exterior painting, drywall, and home services across
+            Southwest Florida. Clean finishes, careful preparation, and clear communication.
           </motion.p>
 
           {/* CTA Buttons */}
@@ -127,6 +136,7 @@ export const Hero = () => {
             </a>
           </motion.div>
 
+          <p className="hero-action-note">Free estimates · No obligation · Local service</p>
           {/* Stats */}
           <motion.div
             className='hero-stats'
@@ -147,70 +157,9 @@ export const Hero = () => {
 
         </div>
 
-        {/* Right Side Cards */}
-        <motion.div
-          className='hero-right'
-          initial={{ opacity: 0, x: 50 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 1 }}
-        >
 
-        <div className="service-card hero-contact-card" id="hero-estimate">
-          <h3>Request Your Free Estimate</h3>
-          <p>Tell us about your project and we’ll contact you within 24 hours to discuss the next steps.</p>
-
-          <form className="hero-contact-form" onSubmit={handleContactSubmit}>
-            <input type="text" name="company" tabIndex="-1" autoComplete="off" aria-hidden="true" style={{position:'absolute', left:'-10000px'}} />
-            <input type="text" name="name" placeholder="Name" required />
-
-            <input type="email" name="email" placeholder="Email" required />
-
-            <input type="tel" name="phone" placeholder="Phone number" required />
-
-            <select name="service" required defaultValue="">
-              <option value="" disabled>
-                Service needed
-              </option>
-              <option value="painting">Painting</option>
-              <option value="drywall">Drywall</option>
-              <option value="handyman">Multiple Services</option>
-              <option value="cleaning">Cleaning</option>
-            </select>
-
-            <textarea
-              name="message"
-              placeholder="Message (optional)"
-              rows="4"
-            ></textarea>
-
-            {contactStatus.message && (
-              <div
-                role={contactStatus.type === 'error' ? 'alert' : 'status'}
-                style={{
-                  color: contactStatus.type === 'error' ? '#fecaca' : '#bbf7d0',
-                  fontSize: 13,
-                  fontWeight: 700,
-                }}
-              >
-                {contactStatus.message}
-              </div>
-            )}
-
-            <button type="submit" disabled={submitting}>
-              {submitting ? 'Sending...' : 'Send Request'} {!submitting && <FaArrowRight />}
-            </button>
-          </form>
-        </div>
-        <div className="painting-or-divider"><span>OR</span></div>
-        <div className="painting-assistant-option">
-          <h2>Plan your free estimate with our AI assistant</h2>
-          <a href="/assistant">Talk to Our AI Assistant <span aria-hidden="true">→</span></a>
-          <small>Choose an available time and confirm your details.</small>
-        </div>
-
-          
-        </motion.div>
       </div>
+      {open && createPortal(<EstimateRequestModal onClose={() => setOpen(false)} onRequest={handleContactSubmit} onConfirmed={result => { trackPixelLead(); setContactStatus({type:'success', message:'Your free estimate is booked for ' + result.preferredAppointment + '. We’ve saved your appointment and will send your confirmation details.'}); }} submitting={submitting} status={contactStatus} />, document.body)}
     </section>
   );
 };

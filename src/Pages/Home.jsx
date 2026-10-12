@@ -26,12 +26,12 @@ export const Home = () => {
       </script></Helmet>
         <Hero/>
     <div className="home-wrapper page">
+      <Reviews carousel />
       <Services />
       <ServiceAreaSection />
 
       <SignatureDivider />
 
-      <Reviews />
       <WhyUs />
 
       <SignatureDivider />

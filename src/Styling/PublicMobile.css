@@ -1,6 +1,12 @@
 /* Phone layouts use natural content height and comfortable controls. */
 /* Service-page rules below are scoped so desktop and the CRM keep their layout. */
 .public-site{overflow-x:clip}
+.mobile-contact-bar{display:none}
+.public-site .hero-action-note{font-size:13px;line-height:1.5;margin:14px 0 0;color:#e2e8f0}
+.public-site .hero-left h1{font-size:clamp(40px,4.4vw,64px);line-height:1.06;letter-spacing:-.035em}
+.public-site .hero-stats{margin-top:24px;gap:24px}
+.public-site .hero-stats .stat-card{background:transparent;border-radius:0;padding:0 24px 0 0;min-width:0;border-right:1px solid #ffffff40}
+.public-site .hero-stats .stat-card:last-child{border-right:0}
 @media(min-width:641px) and (max-width:980px){
  .public-site .service-area-hero-copy h1{font-size:clamp(40px,6.2vw,58px);line-height:1.1;letter-spacing:-.035em}
  .public-site .painting-hero-copy h1,.public-site .other-service-page .section-title{font-size:clamp(38px,5.7vw,52px);line-height:1.12}
@@ -130,4 +136,42 @@
  .public-site .form-row{grid-template-columns:minmax(0,1fr)}
  .public-site .form-field :is(input,select,textarea){box-sizing:border-box;font-size:16px}
  .public-site .assistant-launcher{right:12px;bottom:12px}.public-site .assistant-launch-button{width:48px;height:48px}.public-site .assistant-launch-mic{width:34px;height:34px}
+}
+
+/* Consistent mobile hierarchy and reachable booking actions across landing pages. */
+@media(max-width:640px){
+ .public-site:has(.mobile-contact-bar){padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ .public-site .assistant-launcher{display:none}
+ .mobile-contact-bar{position:fixed;inset:auto 0 0;z-index:8000;display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:#071533;border-top:1px solid #ffffff26;box-shadow:0 -6px 24px #07153320}
+ .mobile-contact-bar a{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-radius:10px;color:#fff;text-decoration:none;font-size:12px;font-weight:700}
+ .mobile-contact-bar .mobile-estimate-action{background:#ffb84d;color:#071533}
+ .mobile-contact-bar a:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
+ .public-site #hero-estimate{scroll-margin-top:110px}
+ .public-site .modern-hero{min-height:0;padding:116px 18px 32px}
+ .public-site .hero-left h1{font-size:34px;line-height:1.14;margin:16px 0}
+ .public-site .hero-left>p{font-size:16px;line-height:1.5;margin-bottom:18px}
+ .public-site .hero-badge{font-size:11px;line-height:1.5;padding:8px 10px;margin-bottom:0}
+ .public-site .hero-actions{display:grid;grid-template-columns:1fr;gap:10px;margin-top:20px}
+ .public-site .hero-actions>a{width:100%;padding:12px 16px;font-size:15px;border-radius:12px}
+ .public-site .hero-left .hero-action-note{font-size:12px;margin:12px 0 0}
+ .public-site .hero-stats{margin-top:20px;gap:20px}
+ .public-site .hero-stats h3{font-size:26px}
+ .public-site .hero-stats p{font-size:12px;line-height:1.4}
+ .public-site .hero-contact-card{padding:22px 18px;border-radius:18px}
+ .public-site .hero-contact-card h3{font-size:22px;line-height:1.25}
+ .public-site .home-page :is(.services-section,.reviews-section,.service-area-modern,.whyus-section,.gallery-section,.social-videos,.contact-page){padding:36px 18px}
+ .public-site .home-page :is(.services-header,.reviews-header,.service-area-header,.whyus-header,.gallery-header){margin-bottom:22px}
+ .public-site .home-page :is(.services-header,.reviews-header,.service-area-header,.whyus-header,.gallery-header,.social-videos) h2{font-size:26px;line-height:1.2;letter-spacing:-.025em}
+ .public-site .home-page :is(.services-header,.reviews-header,.service-area-header,.whyus-header,.gallery-header) p{font-size:16px;line-height:1.5}
+ .public-site .home-page .services-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+ .public-site .home-page .service-card-modern{min-height:0;padding:22px;border-radius:18px;gap:16px}
+ .public-site .home-page .service-card-content h3{font-size:22px;line-height:1.25}
+ .public-site .home-page .service-card-content p{font-size:16px;line-height:1.5}
+ .public-site .home-page .service-card-footer{min-height:44px}
+ .public-site .home-page .home-wrapper>.premium-divider{display:none}
+ .public-site .home-page .city-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .public-site .home-page .city-card{height:160px;min-height:160px;border-radius:16px}
+ .public-site .home-page .city-content{padding:12px}
+ .public-site .home-page .city-content h3{font-size:18px;line-height:1.25}
+ .public-site .home-page .city-link{font-size:12px}
 }
