@@ -92,3 +92,84 @@
 .project-address-locality{display:grid;grid-template-columns:1.5fr .6fr 1fr;gap:10px}
 .project-address-locality label{min-width:0}
 @media(max-width:420px){.project-address-locality{grid-template-columns:1fr 1fr}.project-address-locality label:first-child{grid-column:1/-1}}
+
+/* Shared landing-page heroes and compact supporting sections. */
+.public-site .home-page .homepage-modal-hero,.public-site .page.painting-funnel-page .painting-conversion-hero,.public-site .page.other-service-page .landing-hero{min-height:100svh;min-height:100dvh;display:flex;align-items:center;box-sizing:border-box;padding-top:140px;padding-bottom:64px}
+.public-site .page.painting-funnel-page .painting-hero-copy,.public-site .page.other-service-page .contact-mini-container{width:100%;max-width:760px}
+.service-hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.service-hero-actions>a{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;min-height:48px;box-sizing:border-box;border-radius:12px;text-decoration:none;font-size:15px;font-weight:700}
+.service-hero-estimate{background:#ffb84d;color:#071533}
+.service-hero-call{color:#fff;background:#ffffff18;border:1px solid #ffffff30}
+.service-hero-actions>a:focus-visible{outline:3px solid #60a5fa;outline-offset:4px}
+.service-hero-note{font-size:12px!important;line-height:1.5!important;margin:12px 0 20px!important;color:#e2e8f0!important}
+.service-hero-trust{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#ffd18e}
+.public-site .painting-funnel-page .home-carousel .painting-card{box-sizing:border-box;width:100%}
+.public-site .painting-funnel-page .home-carousel .home-service-card{box-sizing:border-box;padding:28px}
+@media(max-width:640px){
+ .public-site .home-page .homepage-modal-hero,.public-site .page.painting-funnel-page .painting-conversion-hero,.public-site .page.other-service-page .landing-hero{padding-top:120px;padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));min-height:100svh;min-height:100dvh}
+ .public-site .page.painting-funnel-page .painting-hero-copy h1,.public-site .page.other-service-page .contact-mini-container .section-title{font-size:32px;line-height:1.14;margin:18px 0}
+ .public-site .page.painting-funnel-page .painting-hero-copy>p,.public-site .page.other-service-page .contact-mini-container>p{font-size:16px;line-height:1.5}
+ .service-hero-actions{display:grid;grid-template-columns:1fr;gap:10px;margin-top:20px}
+ .service-hero-actions>a{width:100%}
+ .public-site .page.painting-funnel-page :is(.painting-services-section,.reviews-section,.service-area-modern,.whyus-section,.paint-showcase-section,.faq-wrapper,.cta-wrapper){padding:30px 18px}
+ .public-site .page.painting-funnel-page .home-carousel .home-service-card{padding:20px}
+ .public-site .page.painting-funnel-page .reviews-carousel-layout .reviews-summary-card{display:flex;padding:16px;gap:12px}
+ .public-site .page.painting-funnel-page .reviews-carousel-layout .reviews-cta{width:100%;justify-content:center}
+ .public-site .page.painting-funnel-page .home-carousel .brushline-review{padding:20px}
+ .public-site .page.painting-funnel-page .home-carousel .painting-video{height:auto;aspect-ratio:16/9}
+}
+.public-site .page.painting-funnel-page .painting-hero-copy h1,.public-site .page.other-service-page .contact-mini-container .section-title{font-size:clamp(32px,4.2vw,60px);line-height:1.1}@media(max-width:640px){.public-site .page.painting-funnel-page .painting-hero-copy h1,.public-site .page.other-service-page .contact-mini-container .section-title{font-size:32px;line-height:1.14}}
+/* Keep viewport sizing authoritative over older page-specific mobile rules. */
+.public-site #main-content .homepage-modal-hero,.public-site #main-content .painting-conversion-hero,.public-site #main-content .other-service-page .landing-hero{min-height:100svh;min-height:100dvh;display:flex;align-items:center;box-sizing:border-box;padding-top:140px;padding-bottom:64px}
+@media(max-width:640px){.public-site #main-content .homepage-modal-hero,.public-site #main-content .painting-conversion-hero,.public-site #main-content .other-service-page .landing-hero{padding-top:120px;padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));min-height:100svh;min-height:100dvh}}
+.painting-services-expand{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-top:16px;padding:10px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;color:#12355f;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.painting-services-expand:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+.public-site .service-area-page .cta-card .cta-secondary-btn{background:#071533;color:#fff;border:1px solid #071533;backdrop-filter:none;display:inline-flex;align-items:center;justify-content:center;min-height:48px;box-sizing:border-box}
+.public-site .service-area-page .cta-card .cta-secondary-btn:hover{background:#18386a;border-color:#18386a}
+.public-site .service-area-page .cta-card .cta-secondary-btn:focus-visible{outline:3px solid #60a5fa;outline-offset:4px}
+.public-site #main-content .painting-funnel-page .home-carousel .painting-card-content{padding:24px}
+.public-site #main-content .painting-funnel-page .home-carousel .painting-card-top{margin-bottom:18px}
+.public-site #main-content .painting-funnel-page .home-carousel .painting-card-top h2{font-size:28px;line-height:1.25;margin:0 0 12px}
+.public-site #main-content .painting-funnel-page .home-carousel .painting-card-top p{font-size:15px;line-height:1.6;margin:0}
+.public-site #main-content .painting-funnel-page .home-carousel .painting-video{height:260px;object-fit:cover}
+@media(max-width:640px){
+ .public-site #main-content .whyus-section{padding:28px 18px}
+ .public-site #main-content .whyus-header{margin-bottom:18px}
+ .public-site #main-content .whyus-header h2{font-size:24px;line-height:1.25;margin:0 0 10px}
+ .public-site #main-content .whyus-header p{font-size:14px;line-height:1.5;margin:0}
+ .public-site #main-content .whyus-grid{grid-template-columns:1fr;gap:0;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0}
+ .public-site #main-content .whyus-card{flex-direction:row;align-items:flex-start;border:0;border-bottom:1px solid #e2e8f0;border-radius:0;box-shadow:none;background:transparent;padding:16px;gap:12px;transform:none}
+ .public-site #main-content .whyus-card:last-child{border-bottom:0}
+ .public-site #main-content .whyus-icon{width:34px;height:34px;min-width:34px;border-radius:9px;font-size:16px;box-shadow:none}
+ .public-site #main-content .whyus-card-content h3{font-size:16px;line-height:1.3;margin:0 0 6px}
+ .public-site #main-content .whyus-card-content p{font-size:13px;line-height:1.5;margin:0}
+ .public-site #main-content .painting-funnel-page .home-carousel .painting-card-content{padding:20px}
+ .public-site #main-content .painting-funnel-page .home-carousel .painting-card-top h2{font-size:22px}
+ .public-site #main-content .painting-funnel-page .home-carousel .painting-video{height:auto;aspect-ratio:16/9}
+}
+
+/* City landing pages follow the same guided-estimate layout. */
+.public-site #main-content .service-area-page .service-area-hero{box-sizing:border-box;min-height:100svh;min-height:100dvh;padding:140px max(24px,calc((100vw - 1280px)/2)) 64px}
+.public-site #main-content .service-area-page .service-area-hero-container{display:block}
+.public-site #main-content .service-area-page .service-area-hero-copy{max-width:760px}
+.public-site #main-content .service-area-page .service-area-hero-copy h1{font-size:clamp(32px,4.2vw,60px);line-height:1.1;letter-spacing:-.035em;margin:18px 0 24px}
+.public-site #main-content .service-area-page .hero-badge{color:#ffd18e;border:1px solid #ffb84d55;background:#ffb84d14;font-size:11px;padding:8px 12px}
+@media(max-width:640px){.public-site #main-content .service-area-page .service-area-hero{padding:120px 18px calc(100px + env(safe-area-inset-bottom,0px));min-height:100svh;min-height:100dvh}.public-site #main-content .service-area-page .service-area-hero-copy h1{font-size:32px;line-height:1.14;margin:18px 0}.public-site #main-content .service-area-page .service-area-hero-copy>p{font-size:16px;line-height:1.5}.public-site #main-content .service-area-page .service-questions{width:calc(100% - 36px);box-sizing:border-box;padding:22px 18px;margin:24px auto}.public-site #main-content .service-area-page .service-questions h2{font-size:22px;line-height:1.3}}
+
+.estimate-contact-cta{padding:56px 24px;scroll-margin-top:120px}
+.estimate-contact-card{box-sizing:border-box;max-width:1280px;margin:0 auto;padding:42px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:36px;border:1px solid #ffffff20;border-radius:26px;background:linear-gradient(120deg,#071533,#15396b);color:#fff;box-shadow:0 18px 45px #07153315}
+.estimate-contact-tag{display:inline-flex;align-items:center;gap:8px;color:#ffcb79;font-size:12px;font-weight:700;margin-bottom:16px}
+.estimate-contact-copy h2{font-size:clamp(26px,3vw,40px);line-height:1.15;letter-spacing:-.03em;margin:0 0 14px;color:#fff}
+.estimate-contact-copy p{color:#d4e0ed;font-size:16px;line-height:1.6;max-width:650px;margin:0 0 20px}
+.estimate-contact-benefits{display:flex;flex-wrap:wrap;gap:12px 20px;color:#d4e0ed;font-size:12px}
+.estimate-contact-benefits span{display:inline-flex;gap:6px;align-items:center}
+.estimate-contact-benefits svg{color:#ffb84d;flex-shrink:0}
+.estimate-contact-actions{display:grid;gap:12px;min-width:230px}
+.estimate-contact-actions a{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:13px 20px;border-radius:12px;text-decoration:none;font-size:14px;font-weight:700}
+.estimate-contact-primary{background:#ffb84d;color:#071533}
+.estimate-contact-primary:hover{background:#ffcb79}
+.estimate-contact-phone{border:1px solid #ffffff40;background:#ffffff0d;color:#fff}
+.estimate-contact-phone:hover{background:#ffffff20}
+.estimate-contact-actions a:focus-visible{outline:3px solid #93c5fd;outline-offset:4px}
+@media(max-width:750px){.estimate-contact-card{grid-template-columns:1fr;gap:24px;padding:28px}.estimate-contact-actions{min-width:0}}
+@media(max-width:640px){.estimate-contact-cta{padding:28px 18px}.estimate-contact-card{padding:24px 20px;border-radius:18px}.estimate-contact-copy h2{font-size:26px}.estimate-contact-copy p{font-size:14px;line-height:1.5}.estimate-contact-benefits{gap:10px 14px;font-size:11px}}

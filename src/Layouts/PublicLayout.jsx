@@ -5,6 +5,7 @@ import { Footer } from "../Components/Footer";
 import AssistantLauncher from "../Components/AssistantLauncher";
 import AssistantModal from "../Components/AssistantModal";
 import OpenAIPixel from "../Components/OpenAIPixel";
+import GuidedEstimateHost from "../Components/GuidedEstimateHost";
 import "../Styling/PublicPalette.css";
 import "../Styling/PublicMobile.css";
 
@@ -22,6 +23,7 @@ export default function PublicLayout() {
       <Footer />
       <AssistantLauncher />
       <AssistantModal />
+      <GuidedEstimateHost />
     </div>
   );
 }

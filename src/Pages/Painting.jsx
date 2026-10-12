@@ -1,7 +1,6 @@
+import ServiceHeroActions from '../Components/ServiceHeroActions';
+import AutoCarousel from '../Components/AutoCarousel';
 import animateFaq from '../utils/animateFaq';
-import PaintingEstimateForm from '../Components/PaintingEstimateForm';
-import PaintingReviewCard from '../Components/PaintingReviewCard';
-import { Phone } from 'lucide-react';
 import '../Styling/PaintingFunnel.css';
 import '../Styling/ServiceHero.css';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -280,21 +279,13 @@ const variants = {
           <div className="painting-hero-copy"><span className="painting-eyebrow">Fort Myers · Estero · Bonita Springs · Naples</span>
             <h1>Interior &amp; exterior painting.<br/><span>A fresh finish for your home.</span></h1>
             <p>Careful preparation, clean work, and dependable communication—from your first estimate to the final walkthrough.</p>
-            <div className="painting-hero-actions"><a className="painting-call-button" href="tel:+12397773713"><Phone size={22} aria-hidden="true"/><span><strong>Call for a Free Estimate</strong><small>(239) 777-3713</small></span></a><span className="painting-call-note">Let’s talk about your project. No obligation.</span></div>
+            <ServiceHeroActions />
             <figure><img src={afterCape} alt="Completed Brushline exterior painting project in Cape Coral" fetchPriority="high"/><figcaption>A real Brushline exterior painting project · Cape Coral</figcaption></figure>
-            <PaintingReviewCard />
+
           </div>
-          <div className="painting-estimate-options">
-            <PaintingEstimateForm />
-            <div className="painting-or-divider"><span>OR</span></div>
-<div className="painting-assistant-option">
-              <h2>Plan your free estimate with our AI assistant</h2>
-              <a href="/assistant">Talk to Our AI Assistant <span aria-hidden="true">→</span></a>
-              <small>Our team will confirm your appointment.</small>
-            </div>
-          </div>
+
         </section>
-        <Reviews />
+        <Reviews carousel />
         <div className="painting-services-section">
         <motion.section
             className="painting-services-container"
@@ -313,67 +304,16 @@ const variants = {
             </p>
             </div>
 
-            <div className="painting-services-grid">
+            <AutoCarousel label="services" autoPlay={false}>
             {services.map((service, index) => (
                 <PaintingCard key={index} {...service} />
             ))}
-            </div>
+            </AutoCarousel>
         </motion.section>
         </div>
         <section className="painting-color-help"><h2>Not sure which colors to choose?</h2><p>Ask about colors and finishes when we discuss your project.</p><a href="#contact">Get My Free Painting Estimate</a></section>
 
         <ServiceAreaSection />
-
-        <SignatureDivider/>
-
-
-        <div className="cta-wrapper">
-        <motion.section
-            className="cta-card-modern"
-            initial={{ opacity: 0, y: 40 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            viewport={{ once: true, amount: 0.4 }}
-        >
-            <div className="cta-glow"></div>
-
-            <div className="cta-content">
-            <span>Free Estimates • Fast Scheduling</span>
-
-            <h2>
-                Ready To Start Your
-                <br />
-                Painting Project?
-            </h2>
-
-            <p>
-                From interior repainting to exterior transformations,
-                Brushline Services delivers clean finishes, reliable
-                communication, and professional results across Southwest Florida.
-            </p>
-
-            <div className="cta-button-group">
-                <a
-                href="tel:2397773713"
-                className="cta-primary-btn"
-                onClick={() => {
-                    if (window.gtag) {
-                    window.gtag('event', 'conversion', {
-                        send_to: 'AW-11511949240/WVoxCLH_9fYaELjPqfEq',
-                    });
-                    }
-                }}
-                >
-                Call Now
-                </a>
-
-                <a href="#contact" className="cta-secondary-btn">
-                Contact Us
-                </a>
-            </div>
-            </div>
-        </motion.section>
-        </div>
 
         <SignatureDivider/>
 
@@ -440,7 +380,53 @@ const variants = {
         </section>
 
         <SignatureDivider/>
-        <div className="painting-final-action"><h2>Ready for a fresh start?</h2><a href="#contact">Get My Free Painting Estimate</a><p>No obligation. Let’s discuss your project.</p></div>
+        <div className="cta-wrapper">
+        <motion.section
+            className="cta-card-modern"
+            initial={{ opacity: 0, y: 40 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            viewport={{ once: true, amount: 0.4 }}
+        >
+            <div className="cta-glow"></div>
+
+            <div className="cta-content">
+            <span>Free Estimates • Fast Scheduling</span>
+
+            <h2>
+                Ready To Start Your
+                <br />
+                Painting Project?
+            </h2>
+
+            <p>
+                From interior repainting to exterior transformations,
+                Brushline Services delivers clean finishes, reliable
+                communication, and professional results across Southwest Florida.
+            </p>
+
+            <div className="cta-button-group">
+                <a
+                href="tel:2397773713"
+                className="cta-primary-btn"
+                onClick={() => {
+                    if (window.gtag) {
+                    window.gtag('event', 'conversion', {
+                        send_to: 'AW-11511949240/WVoxCLH_9fYaELjPqfEq',
+                    });
+                    }
+                }}
+                >
+                Call Now
+                </a>
+
+                <a href="#contact" className="cta-secondary-btn">
+                Contact Us
+                </a>
+            </div>
+            </div>
+        </motion.section>
+        </div>
 
         <div className="faq-wrapper light-orange">
         <motion.section className="card faq"

@@ -1,7 +1,7 @@
-import PaintingEstimateForm from '../Components/PaintingEstimateForm';
+import ServiceHeroActions from '../Components/ServiceHeroActions';
+import AutoCarousel from '../Components/AutoCarousel';
 import { Reviews } from './Reviews';
 import animateFaq from '../utils/animateFaq';
-import PaintingReviewCard from '../Components/PaintingReviewCard';
 import '../Styling/PaintingFunnel.css';
 import '../Styling/ServiceHero.css';
 
@@ -171,23 +171,17 @@ export const Cleaning = () => {
             </video>
                 <div className="contact-mini-container"><span className="painting-eyebrow">Fort Myers · Estero · Bonita Springs · Naples</span>
                     <h1 className='section-title'><span> Cleaning Service</span> for Homes and Businesses in SWFL</h1>
-                    <p>Let us handle the mess — you focus on what matters. Reach out using the contact form.</p>
-                <div className="painting-hero-actions"><a className="painting-call-button" href="tel:+12397773713"><span><strong>Call for a Free Estimate</strong><small>(239) 777-3713</small></span></a><span className="painting-call-note">Let’s talk about your project. No obligation.</span></div>
-<PaintingReviewCard /></div>
-
-                <div className="service-estimate-options"><PaintingEstimateForm service="cleaning" />
-<div className="painting-or-divider"><span>OR</span></div>
-<div className="painting-assistant-option">
- <h2>Plan your free estimate with our AI assistant</h2>
- <a href="/assistant">Talk to Our AI Assistant <span aria-hidden="true">→</span></a>
- <small>Our team will confirm your appointment.</small>
- </div></div>
+                    <p>Detailed cleaning for homes, rentals, and businesses. Tell us what you need and choose a time for your free estimate.</p>
+                <ServiceHeroActions />
 </div>
 
-            
+
+</div>
+
+
         </section>
 
-                <Reviews />
+                <Reviews carousel />
         <section className="painting-services-section">
         <motion.div
             className="painting-services-container"
@@ -205,11 +199,11 @@ export const Cleaning = () => {
             </p>
             </div>
 
-            <div className="painting-services-grid">
+            <AutoCarousel label="services" autoPlay={false}>
             {services.map((service, index) => (
                 <PaintingCard key={index} {...service} />
             ))}
-            </div>
+            </AutoCarousel>
         </motion.div>
         </section>
 

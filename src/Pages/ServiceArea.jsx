@@ -1,12 +1,11 @@
 import ServiceQuestions from '../Components/ServiceQuestions';
 import { useParams } from 'react-router-dom';
 import { serviceAreaData } from '../data/serviceAreas';import { motion } from 'framer-motion';
-import { FaCheck, FaPhone } from 'react-icons/fa';
-import { Contact } from './Contact';
+import ServiceHeroActions from '../Components/ServiceHeroActions';
+import AutoCarousel from '../Components/AutoCarousel';
 import { Reviews } from './Reviews';
 import { PaintingCard } from '../Components/PaintingCard';
 import { WhyUs } from '../Components/WhyUs';
-import { SignatureDivider } from '../Components/SignatureDivider';
 import '../Styling/ServiceArea.css';
 
 const ServiceArea = () => {
@@ -45,7 +44,7 @@ const ServiceArea = () => {
   if (!cityData) return <div>City not found</div>;
 
   return (
-    <div className="service-area-page">
+    <div className="service-area-page painting-funnel-page">
 
 <section className="service-area-hero">
   <img
@@ -73,30 +72,9 @@ const ServiceArea = () => {
 
       <p>{cityData.description}</p>
 
-      <div className="hero-actions">
-        <a href="#contact" className="primary-btn">Get Free Estimate</a>
-      <a href="tel:2397773713" className="hero-phone-pill">
-          <FaPhone />
-          <div>
-              <span>Call Now</span>
-              <strong>(239) 777-3713</strong>
-          </div>
-      </a>
-      </div>
-
-      <div className="benefits-glass">
-        <div className="benefit-pill"><FaCheck /><span>No-cost estimates</span></div>
-        <div className="benefit-pill"><FaCheck /><span>10+ Years Experience</span></div>
-        <div className="benefit-pill"><FaCheck /><span>5-Star Rated</span></div>
-      </div>
+      <ServiceHeroActions />
     </div>
 
-    <div className="service-area-hero-card">
-      <span>Free Estimate</span>
-      <h3>Get Pricing For Your {cityData.city} Project</h3>
-      <p>Tell us about your painting project and we’ll reach out within 24 hours.</p>
-      <a href="#contact">Request Quote</a>
-    </div>
   </div>
 </section>
       {/* <div className="gallery">
@@ -106,7 +84,7 @@ const ServiceArea = () => {
       </div> */}
 
 
-    <Reviews />
+    <Reviews carousel />
         <section className="painting-services-section">
       <motion.div
         className="painting-services-container"
@@ -125,15 +103,15 @@ const ServiceArea = () => {
           </p>
         </div>
 
-        <div className="painting-services-grid">
+        <AutoCarousel label="services" autoPlay={false}>
           {services.map((service, index) => (
             <PaintingCard key={index} {...service} />
           ))}
-        </div>
+        </AutoCarousel>
       </motion.div>
     </section>
 
-        <SignatureDivider/>
+    <WhyUs/>
 
     <div className="cta-wrapper">
       <motion.section
@@ -153,8 +131,8 @@ const ServiceArea = () => {
         </p>
 
         <div className="cta-button-group">
-          <a href="tel:2397773713"><button className="button">Call Now</button></a>
-          <a href="#contact"><button className="button">Contact Us</button></a>
+          <a href="tel:2397773713" className="cta-primary-btn">Call Now</a>
+          <a href="#hero-estimate" className="cta-secondary-btn">Get Free Estimate</a>
         </div>
 
         <div className="cta-benefits">
@@ -164,19 +142,7 @@ const ServiceArea = () => {
         </div>
       </motion.section>
     </div>
-              <SignatureDivider/>
-
-    {/* <Services/> */}
-
-    <div className="reviews-paint">
-    </div>
-          <SignatureDivider/>
-
-    <WhyUs/>
-          <SignatureDivider/>
-
     <ServiceQuestions city={cityData.city} />
-      <Contact />
     </div>
   );
 };

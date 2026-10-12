@@ -1,8 +1,10 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { FaCheck } from "react-icons/fa";
 
 export const PaintingCard = ({ src, title, items, description }) => {
   const videoRef = useRef(null);
+  const [expanded, setExpanded] = useState(false);
+  const visibleItems = expanded ? items : items.slice(0, 4);
 
   const handleMouseEnter = () => {
     videoRef.current?.play();
@@ -39,7 +41,7 @@ export const PaintingCard = ({ src, title, items, description }) => {
         </div>
 
         <ul className="painting-services-list">
-          {items.map((item, index) => (
+          {visibleItems.map((item, index) => (
             <li key={index}>
               <div className="painting-check">
                 <FaCheck />
@@ -49,6 +51,7 @@ export const PaintingCard = ({ src, title, items, description }) => {
             </li>
           ))}
         </ul>
+        {items.length > 4 && <button className="painting-services-expand" type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show less' : `View all ${items.length} services`}</button>}
       </div>
     </div>
   );

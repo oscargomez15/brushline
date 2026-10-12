@@ -1,6 +1,6 @@
-import PaintingEstimateForm from '../Components/PaintingEstimateForm';
+import ServiceHeroActions from '../Components/ServiceHeroActions';
+import AutoCarousel from '../Components/AutoCarousel';
 import animateFaq from '../utils/animateFaq';
-import PaintingReviewCard from '../Components/PaintingReviewCard';
 import '../Styling/PaintingFunnel.css';
 import '../Styling/ServiceHero.css';
 
@@ -188,21 +188,15 @@ export const Drywall = () => {
             </video>
                 <div className="contact-mini-container"><span className="painting-eyebrow">Fort Myers · Estero · Bonita Springs · Naples</span>
                     <h1 className='section-title'> <span>Drywall Services</span> from Naples to Fort Myers</h1>
-                        <p>We specialize in seamless drywall finishes, patchwork, texturing, and full-service drywall solutions for residential and commercial properties. Serving Naples, Bonita Springs, Fort Myers and Cape Coral. Our experienced team delivers high-quality results—on time and on budget. Contact us today for a free estimate!</p>
-                <div className="painting-hero-actions"><a className="painting-call-button" href="tel:+12397773713"><span><strong>Call for a Free Estimate</strong><small>(239) 777-3713</small></span></a><span className="painting-call-note">Let’s talk about your project. No obligation.</span></div>
-<PaintingReviewCard /></div>
+                        <p>Smooth walls, seamless repairs, and clean finishes for homes and businesses across Southwest Florida.</p>
+                <ServiceHeroActions />
+</div>
 
-                <div className="service-estimate-options"><PaintingEstimateForm service="drywall" />
-<div className="painting-or-divider"><span>OR</span></div>
-<div className="painting-assistant-option">
- <h2>Plan your free estimate with our AI assistant</h2>
- <a href="/assistant">Talk to Our AI Assistant <span aria-hidden="true">→</span></a>
- <small>Our team will confirm your appointment.</small>
- </div></div>
+
 </div>
         </section>
 
-        <Reviews />
+        <Reviews carousel />
         <section className="painting-services-section">
         <motion.div
             className="painting-services-container"
@@ -220,11 +214,11 @@ export const Drywall = () => {
             </p>
             </div>
 
-            <div className="painting-services-grid">
+            <AutoCarousel label="services" autoPlay={false}>
             {services.map((service, index) => (
                 <PaintingCard key={index} {...service} />
             ))}
-            </div>
+            </AutoCarousel>
         </motion.div>
         </section>
 

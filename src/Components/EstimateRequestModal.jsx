@@ -12,8 +12,8 @@ const services = [
   { value: 'handyman', title: 'Home services', detail: 'Repairs, assembly, and small projects', Icon: House },
 ];
 
-export default function EstimateRequestModal({ onClose, onRequest, onConfirmed, submitting, status }) {
-  const [service, setService] = useState(''), [step, setStep] = useState(1);
+export default function EstimateRequestModal({ onClose, onRequest, onConfirmed, submitting, status, initialService = '' }) {
+  const [service, setService] = useState(initialService), [step, setStep] = useState(1);
   const [details, setDetails] = useState(null), [bookingBusy, setBookingBusy] = useState(false);
   const heading = useRef(null), name = useRef(null);
   const next = () => { setStep(2); requestAnimationFrame(() => name.current?.focus()); };

@@ -1,8 +1,4 @@
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import EstimateRequestModal from '../Components/EstimateRequestModal';
 import '../Styling/HomeConversion.css';
-import { trackPixelLead } from '../utils/openaiPixel';
 import { motion } from 'framer-motion';
 import {
   FaArrowRight,
@@ -15,49 +11,6 @@ import '../Styling/PaintingFunnel.css';
 import '../Styling/ServiceHero.css';
 
 export const Hero = () => {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const launch = event => {
-      const link = event.target.closest?.('a[href="#hero-estimate"]');
-      if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault(); setContactStatus({ type: '', message: '' }); setOpen(true);
-    };
-    document.addEventListener('click', launch);
-    if (window.location.hash === '#hero-estimate') setOpen(true);
-    return () => document.removeEventListener('click', launch);
-  }, []);
-  const [contactStatus, setContactStatus] = useState({ type: '', message: '' });
-  const [submitting, setSubmitting] = useState(false);
-
-  const handleContactSubmit = async (details) => {
-
-    setSubmitting(true);
-    setContactStatus({ type: '', message: '' });
-
-    try {
-      const response = await fetch('/.netlify/functions/send-contact-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(details),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Failed to send request.');
-      trackPixelLead();
-
-
-      setContactStatus({
-        type: 'success',
-        message: 'Thanks! Your request was sent. Our team will contact you within 24 hours to discuss your project and next steps.',
-      });
-    } catch (error) {
-      setContactStatus({
-        type: 'error',
-        message: error.message || 'We could not send your request. Please try again.',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   return (
     <section className='modern-hero homepage-modal-hero' id='home'>
@@ -159,7 +112,6 @@ export const Hero = () => {
 
 
       </div>
-      {open && createPortal(<EstimateRequestModal onClose={() => setOpen(false)} onRequest={handleContactSubmit} onConfirmed={result => { trackPixelLead(); setContactStatus({type:'success', message:'Your free estimate is booked for ' + result.preferredAppointment + '. We’ve saved your appointment and will send your confirmation details.'}); }} submitting={submitting} status={contactStatus} />, document.body)}
     </section>
   );
 };
