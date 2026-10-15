@@ -173,3 +173,12 @@
 .estimate-contact-actions a:focus-visible{outline:3px solid #93c5fd;outline-offset:4px}
 @media(max-width:750px){.estimate-contact-card{grid-template-columns:1fr;gap:24px;padding:28px}.estimate-contact-actions{min-width:0}}
 @media(max-width:640px){.estimate-contact-cta{padding:28px 18px}.estimate-contact-card{padding:24px 20px;border-radius:18px}.estimate-contact-copy h2{font-size:26px}.estimate-contact-copy p{font-size:14px;line-height:1.5}.estimate-contact-benefits{gap:10px 14px;font-size:11px}}
+
+/* Desktop uses the full section width; phone and tablet card sizing stays unchanged. */
+@media(min-width:981px){
+ .home-carousel{max-width:1280px}
+ .home-carousel-track{gap:24px;align-items:stretch}
+ .home-carousel-slide{flex-basis:calc((100% - (var(--carousel-items,2) - 1)*24px)/var(--carousel-items,2));width:calc((100% - (var(--carousel-items,2) - 1)*24px)/var(--carousel-items,2))}
+ .home-carousel-slide>.brushline-review,.home-carousel-slide>.painting-card-modern,.home-carousel-slide>.home-service-card,.home-carousel-slide>div,.home-carousel-slide>div>.service-card-modern{height:100%}
+ .reviews-carousel-layout .brushline-review{padding:24px}
+}
