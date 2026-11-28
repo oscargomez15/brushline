@@ -1525,7 +1525,7 @@ const paintOptions = allowedPaintKeys
                   </div>
 
                   <div className="payment-fee-note">
-                    Card payments include a 2.6% + $0.37 processing fee.
+                    Card payments include a processing fee.
                   </div>
 
                   <button
@@ -1550,7 +1550,7 @@ const paintOptions = allowedPaintKeys
                   </div>
 
                   <div className="payment-fee-note">
-                    Bank ACH payments include a 1.5% processing fee (max $5) and take about 4 business days to clear.
+                    Bank ACH payments include a processing fee (max $5) and take about 4 business days to clear.
                   </div>
 
                   <button

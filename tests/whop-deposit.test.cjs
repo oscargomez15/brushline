@@ -86,9 +86,9 @@ function payment(over = {}) {
     paid_at: "2026-11-28T12:00:00Z",
     payment_method_type: "card",
     checkout_configuration_id: "ch_card",
-    amount_charged: { amount: "410.77", currency: "usd", decimals: 2, display_decimals: 2 },
-    total: { amount: "410.77", currency: "usd", decimals: 2, display_decimals: 2 },
-    metadata: { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "10.77" },
+    amount_charged: { amount: "411.09", currency: "usd", decimals: 2, display_decimals: 2 },
+    total: { amount: "411.09", currency: "usd", decimals: 2, display_decimals: 2 },
+    metadata: { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "11.09" },
     created_at: "2026-11-28T11:59:00Z",
     ...over,
   };
@@ -109,27 +109,54 @@ const whEvent = (type, data) => ({ id: "evt", type, api_version: "v1", api_versi
 // ---------- fee math ----------
 const { depositCharge } = require("../src/utils/depositFees");
 
-test("card fee is 2.6% + $0.37 and ACH fee is 1.5% capped at $5, in whole cents", () => {
+// Whop's fee on a charge, as its fee lines show it (sandbox GET /payments/{id}/fees): card = percentage of the WHOLE
+// charge + $0.30 + $0.07 Radar (+ $0.03 when 3D Secure ran); Bank ACH = percentage of the whole charge, capped at $5.
+// Each line is rounded to the cent; `round` lets the test try half-up and always-up rounding.
+function whopFeeCents(method, chargeCents, { threeDs = true, round = Math.round } = {}) {
+  if (method === "ach") return Math.min(500, round(chargeCents * 0.015));
+  return round(chargeCents * 0.026) + 30 + 7 + (threeDs ? 3 : 0);
+}
+
+test("gross-up: Brushline nets at least the deposit, at most 1 cent over (card with 3DS, Bank ACH)", () => {
+  const amounts = [0.5, 1, 1.4, 10, 99.99, 100, 328.33, 328.34, 329, 330, 333.33, 333.34, 400, 999.99, 1000, 2500, 6000, 12345.67, 50000];
+  for (const deposit of amounts) {
+    for (const method of ["card", "ach"]) {
+      const c = depositCharge(deposit, method);
+      assert.equal(c.totalCents, c.depositCents + c.feeCents);
+      for (const round of [Math.round, Math.ceil]) {
+        const net = c.totalCents - whopFeeCents(method, c.totalCents, { round });
+        assert.ok(net >= c.depositCents, `${method} ${deposit}: net ${net} < ${c.depositCents}`);
+        assert.ok(net - c.depositCents <= 1, `${method} ${deposit}: net ${net} over by more than a cent`);
+      }
+      // The charge is the smallest that works: one cent less would leave Brushline short (when not at the ACH cap).
+      if (!(method === "ach" && c.feeCents === 500)) {
+        const less = c.totalCents - 1;
+        assert.ok(less - whopFeeCents(method, less, { round: Math.ceil }) < c.depositCents, `${method} ${deposit}: not minimal`);
+      }
+    }
+    // Without 3D Secure Whop takes $0.03 less: Brushline nets the deposit plus at most 4 cents.
+    const card = depositCharge(deposit, "card");
+    const net = card.totalCents - whopFeeCents("card", card.totalCents, { threeDs: false });
+    assert.ok(net - card.depositCents >= 3 && net - card.depositCents <= 4);
+  }
+});
+
+test("charges at sample amounts", () => {
   const cases = [
-    [1, 0.4, 1.4, 0.02, 1.02],
-    [10, 0.63, 10.63, 0.15, 10.15],
-    [333.33, 9.04, 342.37, 5, 338.33],
-    [400, 10.77, 410.77, 5, 405],
-    [2500, 65.37, 2565.37, 5, 2505],
-    [12345.67, 321.36, 12667.03, 5, 12350.67],
-    [100, 2.97, 102.97, 1.5, 101.5],
-    [333.34, 9.04, 342.38, 5, 338.34],
+    [1, 0.44, 1.44, 0.02, 1.02],
+    [10, 0.68, 10.68, 0.16, 10.16],
+    [100, 3.09, 103.09, 1.53, 101.53],
+    [328.33, 9.18, 337.51, 5, 333.33],
+    [400, 11.09, 411.09, 5, 405],
+    [2500, 67.15, 2567.15, 5, 2505],
+    [12345.67, 329.97, 12675.64, 5, 12350.67],
   ];
   for (const [dep, cardFee, cardTotal, achFee, achTotal] of cases) {
-    const card = depositCharge(dep, "card");
-    const ach = depositCharge(dep, "ach");
-    assert.equal(card.fee, cardFee, `card fee ${dep}`);
-    assert.equal(card.total, cardTotal, `card total ${dep}`);
-    assert.equal(ach.fee, achFee, `ach fee ${dep}`);
-    assert.equal(ach.total, achTotal, `ach total ${dep}`);
-    assert.equal(card.totalCents, card.depositCents + card.feeCents);
+    assert.deepEqual([depositCharge(dep, "card").fee, depositCharge(dep, "card").total], [cardFee, cardTotal], `card ${dep}`);
+    assert.deepEqual([depositCharge(dep, "ach").fee, depositCharge(dep, "ach").total], [achFee, achTotal], `ach ${dep}`);
   }
   assert.equal(depositCharge(0, "card").fee, 0);
+  assert.equal(depositCharge(0, "ach").total, 0);
 });
 
 // ---------- create-deposit-checkout ----------
@@ -144,16 +171,16 @@ test("card checkout: amount + fee, card-only methods, metadata, redirect, pinned
   const { body, headers } = f.calls[0];
   assert.equal(headers.Authorization, "Bearer apik_test");
   assert.equal(headers["Api-Version-Date"], "2026-11-25");
-  assert.match(headers["Idempotency-Key"], /^quote-deposit:q1:card:41077:40000$/);
+  assert.match(headers["Idempotency-Key"], /^quote-deposit:q1:card:41109:40000$/);
   assert.equal(body.account_id, "biz_test123");
-  assert.deepEqual(body.variant, { billing_type: "one_time", initial_price: 410.77, currency: "usd", title: "Deposit – Quote EST-100", description: "Deposit $400.00 + Card processing fee $10.77", visibility: "hidden" });
-  assert.deepEqual(body.metadata, { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "10.77" });
+  assert.deepEqual(body.variant, { billing_type: "one_time", initial_price: 411.09, currency: "usd", title: "Deposit – Quote EST-100", description: "Deposit $400.00 + Card processing fee $11.09", visibility: "hidden" });
+  assert.deepEqual(body.metadata, { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "11.09" });
   assert.equal(body.redirect_url, "https://brushline.example/quote/q1?deposit=return&t=secret");
   assert.deepEqual(body.payment_method_configuration, { enabled: ["card", "apple_pay", "google_pay"], disabled: [], include_platform_defaults: false });
   const q = f.quoteNow();
   assert.equal(q.depositRequired, 400);
   assert.equal(q.depositCheckoutConfigId, "ch_card");
-  assert.deepEqual(q.depositCheckouts.card, { ...q.depositCheckouts.card, id: "ch_card", variantId: "plan_card", totalCents: 41077, depositCents: 40000, feeCents: 1077 });
+  assert.deepEqual(q.depositCheckouts.card, { ...q.depositCheckouts.card, id: "ch_card", variantId: "plan_card", totalCents: 41109, depositCents: 40000, feeCents: 1109 });
   assert.equal(q.depositPaid, undefined);
 });
 
@@ -168,7 +195,7 @@ test("ACH checkout: 1.5% capped at $5, ACH-only methods", async () => {
   assert.deepEqual(body.payment_method_configuration, { enabled: ["us_bank_account"], disabled: [], include_platform_defaults: false });
   const small = fixture("create-deposit-checkout.js", { quote: { grandTotal: 25 }, whop: { "POST /checkout_configurations": checkoutOk } });
   await small.handler(post({ id: "q1", method: "ach" }));
-  assert.equal(small.calls[0].body.variant.initial_price, 10.15);
+  assert.equal(small.calls[0].body.variant.initial_price, 10.16);
 });
 
 test("reopening checkout with the same method and amount reuses it; a new amount or method creates a new one", async () => {
@@ -184,7 +211,7 @@ test("reopening checkout with the same method and amount reuses it; a new amount
   f.stores.get("quotes").set("q1", { ...f.quoteNow(), grandTotal: 2000 });
   await f.handler(post({ id: "q1", t: "secret" }));
   assert.equal(f.calls.length, 3);
-  assert.equal(f.calls[2].body.variant.initial_price, 821.17);
+  assert.equal(f.calls[2].body.variant.initial_price, 821.77);
 });
 
 test("checkout refused for unapproved, paid, processing, unknown quotes and bad input", async () => {
@@ -229,8 +256,8 @@ test("confirm with a payment id: paid marks the deposit (amount without fee, fee
   assert.equal(q.depositPaid, true);
   assert.equal(q.depositStatus, "paid");
   assert.equal(q.depositAmount, 400);
-  assert.equal(q.depositProcessingFee, 10.77);
-  assert.equal(q.depositStripeChargeTotal, 410.77);
+  assert.equal(q.depositProcessingFee, 11.09);
+  assert.equal(q.depositStripeChargeTotal, 411.09);
   assert.equal(q.depositWhopPaymentId, "pay_abc");
   assert.equal(q.depositCheckoutConfigId, "ch_card");
   assert.equal(q.depositPaidAt, "2026-11-28T12:00:00Z");
@@ -263,7 +290,7 @@ test("confirm: pending → processing, failed → unchanged-payable, another quo
 });
 
 test("confirm without a payment id finds the quote's payment through its checkout variant", async () => {
-  const checkouts = { card: { id: "ch_card", variantId: "plan_card", url: "u", totalCents: 41077, depositCents: 40000 } };
+  const checkouts = { card: { id: "ch_card", variantId: "plan_card", url: "u", totalCents: 41109, depositCents: 40000 } };
   const f = fixture("confirm-deposit-payment.js", {
     quote: { depositCheckouts: checkouts },
     whop: {
@@ -300,7 +327,7 @@ test("webhook rejects bad, missing and stale signatures without writing", async 
   assert.equal((await f.handler({ ...signed(ev), headers: {} })).statusCode, 401);
   assert.equal((await f.handler(signed(ev, { ts: Math.floor(Date.now() / 1000) - 3600 }))).statusCode, 401);
   const tampered = signed(ev);
-  tampered.body = tampered.body.replace("410.77", "1.00");
+  tampered.body = tampered.body.replace("411.09", "1.00");
   assert.equal((await f.handler(tampered)).statusCode, 401);
   assert.equal(f.quoteNow().depositPaid, undefined);
   assert.equal(f.calls.length, 0);
@@ -376,15 +403,15 @@ test("a second paid payment on a paid quote is flagged for refund, never double 
   assert.equal(q.depositAmount, 400);
   assert.equal(q.depositExtraPayments.length, 1);
   assert.equal(q.depositExtraPayments[0].paymentId, "pay_2");
-  assert.equal(q.depositExtraPayments[0].amount, 410.77);
+  assert.equal(q.depositExtraPayments[0].amount, 411.09);
   assert.ok(f.logs.some((l) => /refund/.test(String(l[0]))));
 });
 
 test("webhook reads legacy numeric amounts", async () => {
-  const legacy = payment({ amount_charged: undefined, total: 410.77 });
+  const legacy = payment({ amount_charged: undefined, total: 411.09 });
   const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ status: 500, body: {} }) } });
   await f.handler(signed(whEvent("payment.succeeded", legacy)));
-  assert.equal(f.quoteNow().depositStripeChargeTotal, 410.77);
+  assert.equal(f.quoteNow().depositStripeChargeTotal, 411.09);
 });
 
 // ---------- invoice from quote ----------
@@ -395,7 +422,7 @@ function invoiceFixture(quote) {
 const auth = { clientContext: { user: { sub: "admin", email: "admin@example.com" } } };
 
 test("invoice from a Whop-paid quote carries the deposit without the fee as a payment", async () => {
-  const f = invoiceFixture({ grandTotal: 1000, depositRequired: 400, depositPaid: true, depositStatus: "paid", depositAmount: 400, depositProcessingFee: 10.77, depositStripeChargeTotal: 410.77, depositMethod: "card", depositWhopPaymentId: "pay_abc", depositPaidAt: "2026-11-28T12:00:00Z" });
+  const f = invoiceFixture({ grandTotal: 1000, depositRequired: 400, depositPaid: true, depositStatus: "paid", depositAmount: 400, depositProcessingFee: 10.77, depositStripeChargeTotal: 411.09, depositMethod: "card", depositWhopPaymentId: "pay_abc", depositPaidAt: "2026-11-28T12:00:00Z" });
   const res = await f.handler(post({ quoteId: "q1" }), auth);
   assert.equal(res.statusCode, 200);
   const inv = f.stores.get("invoices").get(parse(res).id);
