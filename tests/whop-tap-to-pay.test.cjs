@@ -123,6 +123,7 @@ function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], 
       this.emails = {
         send: async (payload) => {
           if (failMail.on) throw new Error("Resend is down");
+          if (failMail.slowMs) await new Promise((r) => setTimeout(r, failMail.slowMs));
           mail.push({ key, ...payload });
           return { data: { id: `email_${mail.length}` } };
         },
@@ -951,4 +952,18 @@ test("deposit method is 'tap' everywhere a tapped deposit payment is stored", as
   const inv = w.fn("create-invoice-from-quote.js");
   const res = parse(await inv(post({ quoteId: "q1" }), auth));
   assert.equal(w.row("invoices", res.id).payments[0].method, "whop_tap");
+});
+
+test("webhook: a slow receipt email doesn't hold the reply (tap recorded, answered inside Whop's 5 s)", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  w.failMail.slowMs = 3000;
+  const started = Date.now();
+  const res = parse(await deliver(w, "payment.succeeded", paymentFor(w, link)));
+  const took = Date.now() - started;
+  assert.equal(res.result, "recorded");
+  assert.ok(took < 2000, `took ${took} ms`);
+  assert.equal(w.row("invoices", "inv1").payments.length, 1);
+  assert.ok(w.logs.some((l) => /tap receipt not sent/.test(String(l[0])) && /took too long/.test(JSON.stringify(l[1]))));
+  await new Promise((r) => setTimeout(r, 3100)); // let the slow send finish before the next test
 });

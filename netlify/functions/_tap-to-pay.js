@@ -19,6 +19,9 @@ const TAP_TYPES = { invoice: "invoice_tap", quote: "quote_deposit_tap" };
 const TAP_TYPE_SET = new Set(Object.values(TAP_TYPES));
 const DOC_KEY = { invoice: "invoiceId", quote: "quoteId" };
 const MIN_TAP_CENTS = 50;
+// Time the webhook gives the Tap to Pay receipt email (Whop retries a webhook that hasn't answered in 5 s; its own
+// Whop read is capped at 3 s).
+const RECEIPT_BUDGET_MS = 1200;
 
 // Card in person (card_present) plus card and the card wallets for a browser payment of the same link; no financing,
 // no bank. Set on the checkout configuration AND on its inline plan: the Tap to Pay link is the plan's own URL.
@@ -259,7 +262,14 @@ async function recordOnInvoice(link, payment, { inPerson, amountCheck, siteID, t
   if (saved.changed) {
     await updateInvoiceIndex(index, saved.value);
     try {
-      const receipt = await sendPaymentReceipt(saved.value, row);
+      // The webhook answers Whop within 5 s: the receipt gets RECEIPT_BUDGET_MS, the payment is already recorded.
+      let timer;
+      const receipt = await Promise.race([
+        sendPaymentReceipt(saved.value, row),
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve({ sent: false, reason: "receipt email took too long" }), RECEIPT_BUDGET_MS);
+        }),
+      ]).finally(() => clearTimeout(timer));
       if (!receipt.sent) log.warn("whop-webhook: tap receipt not sent", { paymentId, reason: receipt.reason });
     } catch (err) {
       log.error("whop-webhook: tap recorded, receipt email failed", { paymentId, message: err?.message });
@@ -299,6 +309,7 @@ module.exports = {
   TAP_TYPE_SET,
   DOC_KEY,
   MIN_TAP_CENTS,
+  RECEIPT_BUDGET_MS,
   TAP_PAYMENT_METHODS,
   FLAG_REASONS,
   linkStore,
