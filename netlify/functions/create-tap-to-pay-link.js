@@ -3,7 +3,7 @@
 // deposit. The card fee is passed to the customer with the same gross-up as online deposits (src/utils/depositFees).
 const { getStore } = require("@netlify/blobs");
 const { getQuoteNumber } = require("./_quote-number");
-const { whopConfig, createCheckoutConfiguration } = require("./_whop");
+const { whopConfig, createCheckoutConfiguration, whopTitle } = require("./_whop");
 const { isDepositPaid, depositRequiredFor } = require("./_quote-deposit");
 const { invoiceBalanceCents } = require("./_invoice-payments");
 const {
@@ -53,7 +53,7 @@ async function loadDocument(kind, id, requested, { siteID, token }) {
         clientName: safeStr(invoice.clientName || invoice.customer?.fullName),
         amountCents,
         balanceCents,
-        title: `Invoice ${number} – Tap to Pay`,
+        title: `Tap to Pay ${number}`,
         what: amountCents === balanceCents ? "Invoice balance" : "Invoice payment",
       },
     };
@@ -80,7 +80,7 @@ async function loadDocument(kind, id, requested, { siteID, token }) {
       clientName: safeStr(quote.clientName || quote.customer?.fullName),
       amountCents,
       balanceCents: amountCents,
-      title: `Deposit – Quote ${number} – Tap to Pay`,
+      title: `Tap deposit ${number}`,
       what: "Deposit",
     },
   };
@@ -144,7 +144,7 @@ exports.handler = async (event, context) => {
       tap: linkId,
       expected: String(charge.totalCents),
     };
-    const description = `${doc.what} $${money(charge.depositCents)} + Card processing fee $${money(charge.feeCents)}`;
+    const description = `${doc.kind === "invoice" ? `Invoice ${doc.number}` : `Quote ${doc.number}`}: ${doc.what.toLowerCase()} $${money(charge.depositCents)} + Card processing fee $${money(charge.feeCents)}`;
     const config = await createCheckoutConfiguration(
       whop,
       {
@@ -154,7 +154,7 @@ exports.handler = async (event, context) => {
           billing_type: "one_time",
           initial_price: charge.total,
           currency: "usd",
-          title: doc.title,
+          title: whopTitle(doc.title),
           description,
           visibility: "hidden",
           force_create_new_plan: true,

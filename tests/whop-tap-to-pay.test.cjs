@@ -311,8 +311,8 @@ test("T7 Whop request: inline one-time plan, new plan per link, card + card_pres
       billing_type: "one_time",
       initial_price: 257.09,
       currency: "usd",
-      title: "Invoice INV-1001 – Tap to Pay",
-      description: "Invoice payment $250.00 + Card processing fee $7.09",
+      title: "Tap to Pay INV-1001",
+      description: "Invoice INV-1001: invoice payment $250.00 + Card processing fee $7.09",
       visibility: "hidden",
       force_create_new_plan: true,
       payment_method_configuration: methods,
@@ -396,8 +396,8 @@ test("T11 quote deposit: refused when unknown, unapproved, change order, paid, p
   assert.equal(w.calls.length, 0);
   const q = parse(await h(post({ kind: "quote", id: "q1", amount: 1 }), auth)); // client amount ignored
   assert.deepEqual([q.amount, q.fee, q.total], [400, 11.09, 411.09]);
-  assert.equal(w.calls[0].body.variant.title, "Deposit – Quote EST-100 – Tap to Pay");
-  assert.equal(w.calls[0].body.variant.description, "Deposit $400.00 + Card processing fee $11.09");
+  assert.equal(w.calls[0].body.variant.title, "Tap deposit EST-100");
+  assert.equal(w.calls[0].body.variant.description, "Quote EST-100: deposit $400.00 + Card processing fee $11.09");
   const p = parse(await h(post({ kind: "quote", id: "pct" }), auth));
   assert.equal(p.amount, 500); // 50% of 999.99 = 499.995 → 500.00 (same rounding as the online deposit)
 });
@@ -779,4 +779,19 @@ test("record-invoice-payment: unchanged behaviour on the shared code, balances i
   assert.deepEqual([b.depositPaid, b.balanceDue, b.paymentStatus, b.emailSent], [0.3, 0, "paid", true]);
   assert.equal(w.row("invoices_index", "inv1").paymentStatus, "paid");
   assert.match(w.mail[1].text, /Payment method: Cash/);
+});
+
+test("Whop plan titles stay within 30 characters for real invoice and quote numbers", async () => {
+  const w = world({
+    invoices: [baseInvoice({ id: "real", invoiceNumber: "INV-20261128-4821" })],
+    quotes: [baseQuote({ id: "realq", quoteNumber: "EST-112826-6722" })],
+  });
+  await makeLink(w, { kind: "invoice", id: "real", amount: 10 });
+  await makeLink(w, { kind: "quote", id: "realq" });
+  const [inv, dep] = w.calls.map((c) => c.body.variant);
+  assert.equal(inv.title, "Tap to Pay INV-20261128-4821");
+  assert.equal(dep.title, "Tap deposit EST-112826-6722");
+  for (const t of [inv.title, dep.title]) assert.ok(t.length <= 30, `${t} (${t.length})`);
+  assert.match(inv.description, /^Invoice INV-20261128-4821: invoice payment \$10\.00 \+ Card processing fee \$0\.68$/);
+  assert.match(dep.description, /^Quote EST-112826-6722: deposit \$400\.00/);
 });
