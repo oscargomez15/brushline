@@ -12,12 +12,23 @@ function json(statusCode, body) {
   };
 }
 
-const HANDLED = new Set([
+const PAYMENT_EVENTS = new Set([
   "payment.succeeded",
   "payment.pending",
   "payment.failed",
   "payment.canceled",
 ]);
+// A refund leaves the payment `paid` and fires no payment event: Whop sends refund.created / refund.updated
+// (docs.whop.com/developer/guides/refunds-and-disputes). The payment's substatus then reads refunded /
+// partially_refunded. Needs the webhook_receive:refunds permission and these events on the webhook.
+const REFUND_EVENTS = new Set(["refund.created", "refund.updated"]);
+
+// The payment a refund event is about: `payment` (legacy payload, with metadata) or `payment_id` (current refund object).
+function refundedPaymentRef(data) {
+  const p = data.payment && typeof data.payment === "object" ? data.payment : null;
+  const id = String(p?.id || data.payment_id || "");
+  return id ? { id, metadata: p?.metadata || null } : null;
+}
 
 function lowerHeaders(headers = {}) {
   return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), String(v)]));
@@ -63,7 +74,11 @@ exports.handler = async (event) => {
   const data = whEvent?.data && typeof whEvent.data === "object" ? whEvent.data : {};
 
   try {
-    if (!HANDLED.has(type) || data.metadata?.type !== DEPOSIT_TYPE) {
+    const isRefund = REFUND_EVENTS.has(type);
+    const ref = isRefund ? refundedPaymentRef(data) : { id: String(data.id || ""), metadata: data.metadata || null };
+    // Payment events say in their metadata whether they're a deposit; a refund event may carry no metadata, so the
+    // payment is read first. Anything else is ignored.
+    if ((!isRefund && !PAYMENT_EVENTS.has(type)) || !ref || (ref.metadata ? ref.metadata.type !== DEPOSIT_TYPE : !isRefund)) {
       return json(200, { ok: true, ignored: true });
     }
 
@@ -72,48 +87,53 @@ exports.handler = async (event) => {
       return json(200, { ok: true, duplicate: true });
     }
 
+    // Whop's current view of the payment. A payment event falls back to its own copy if Whop can't be reached; a refund
+    // event can't (its payload has no refund status for the payment), so it is left for Whop to retry.
+    let payment = isRefund ? null : data;
+    if (ref.id) {
+      try {
+        payment = await getPayment(whop, ref.id);
+      } catch (err) {
+        console.warn("whop-webhook: payment re-read failed", { status: err?.status || 0, refund: isRefund });
+        if (isRefund) return json(503, { error: "Payment could not be read; retry" });
+      }
+    }
+    if (isRefund && payment?.metadata?.type !== DEPOSIT_TYPE) {
+      if (deliveryId) await seen.setJSON(deliveryId, { type, paymentId: ref.id, result: "ignored", at: new Date().toISOString() });
+      return json(200, { ok: true, ignored: true });
+    }
+
     const quotes = strongStore("quotes", siteID, token);
     const quotesIndex = strongStore("quotes_index", siteID, token);
-    const quoteId = String(data.metadata?.quoteId || "");
+    const quoteId = String((isRefund ? payment.metadata : data.metadata)?.quoteId || "");
     const quote = quoteId ? await quotes.get(quoteId, { type: "json" }) : null;
 
     let result = "ignored";
     if (!quote) {
-      console.warn("whop-webhook: deposit payment for an unknown quote", { paymentId: data.id || null });
+      console.warn("whop-webhook: deposit payment for an unknown quote", { paymentId: ref.id || null });
       result = "unknown_quote";
-    } else {
-      // Whop's current view of the payment (falls back to the event's copy if Whop can't be reached).
-      let payment = data;
-      if (data.id) {
-        try {
-          payment = await getPayment(whop, String(data.id));
-        } catch (err) {
-          console.warn("whop-webhook: payment re-read failed, using event data", { status: err?.status || 0 });
+    } else if (!foreignReason(quote, payment)) {
+      // Applied to the latest stored quote; re-applied if another write landed meanwhile.
+      const saved = await updateDepositQuote(quotes, quotesIndex, quoteId, (current) => applyDepositPayment(current, payment));
+      if (saved.changed) {
+        const prev = saved.previous;
+        const next = saved.value;
+        await notifyDepositChange(prev, next);
+        result = "updated";
+        const extra = (next.depositExtraPayments || []).length > (prev.depositExtraPayments || []).length;
+        if (extra) {
+          console.warn("whop-webhook: second deposit payment on an already-paid quote; refund it in Whop", {
+            quoteId,
+            paymentId: payment.id,
+          });
         }
-      }
-      if (!foreignReason(quote, payment)) {
-        // Applied to the latest stored quote; re-applied if another write landed meanwhile.
-        const saved = await updateDepositQuote(quotes, quotesIndex, quoteId, (current) => applyDepositPayment(current, payment));
-        if (saved.changed) {
-          const prev = saved.previous;
-          const next = saved.value;
-          await notifyDepositChange(prev, next);
-          result = "updated";
-          const extra = (next.depositExtraPayments || []).length > (prev.depositExtraPayments || []).length;
-          if (extra) {
-            console.warn("whop-webhook: second deposit payment on an already-paid quote; refund it in Whop", {
-              quoteId,
-              paymentId: payment.id,
-            });
-          }
-        } else {
-          result = "unchanged";
-        }
+      } else {
+        result = "unchanged";
       }
     }
 
     if (deliveryId) {
-      await seen.setJSON(deliveryId, { type, paymentId: data.id || null, result, at: new Date().toISOString() });
+      await seen.setJSON(deliveryId, { type, paymentId: ref.id || null, result, at: new Date().toISOString() });
     }
     return json(200, { ok: true, result });
   } catch (err) {

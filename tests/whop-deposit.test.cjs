@@ -713,3 +713,98 @@ test("amounts come from the stored checkout, not the payment's metadata; a misma
   await g.handler(signed(whEvent("payment.pending", pend)));
   assert.notEqual(g.quoteNow().depositStatus, "processing");
 });
+
+// ---------- refunds (payment stays `paid`; substatus refunded / auto_refunded / partially_refunded) ----------
+const refundEvent = (type, pay, shape = "legacy") =>
+  whEvent(type, shape === "legacy"
+    ? { id: "rf_1", amount: 411.09, currency: "usd", status: "succeeded", payment: { id: pay.id, metadata: pay.metadata, total: 411.09 } }
+    : { id: "rf_1", payment_id: pay.id, status: "succeeded", metadata: null });
+
+test("refund of the deposit payment un-marks the deposit and alerts Oscar (refund.created, either payload shape)", async () => {
+  for (const [substatus, shape] of [["refunded", "legacy"], ["auto_refunded", "current"]]) {
+    let current = payment();
+    const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
+    await f.handler(signed(whEvent("payment.succeeded", current)));
+    assert.equal(f.quoteNow().depositPaid, true);
+    current = payment({ substatus, refunded_at: "2026-11-29T10:00:00Z", refunded_amount: { amount: "411.09", currency: "usd" } });
+    const res = parse(await f.handler(signed(refundEvent("refund.created", current, shape))));
+    assert.equal(res.result, "updated", substatus);
+    const q = f.quoteNow();
+    assert.equal(q.depositPaid, false);
+    assert.equal(q.depositStatus, "refunded");
+    assert.equal(q.depositRefundedAt, "2026-11-29T10:00:00.000Z");
+    assert.equal(f.stores.get("quotes_index").get("q1").depositPaid, false);
+    const ns = notifications(f).filter((n) => n.title === "Deposit refunded");
+    assert.equal(ns.length, 1);
+    assert.equal(ns[0].detail, "Jane Customer · EST-100 · Refunded in Whop: the deposit is unpaid again · $411.09");
+    // refund.updated / a re-sent payment.succeeded for the refunded payment: nothing changes, no second alert.
+    await f.handler(signed(refundEvent("refund.updated", current, shape)));
+    await f.handler(signed(whEvent("payment.succeeded", current)));
+    assert.equal(f.quoteNow().depositPaid, false);
+    assert.equal(notifications(f).filter((n) => n.title === "Deposit refunded").length, 1);
+  }
+});
+
+test("status paid + substatus refunded never counts as paid; the customer can pay again", async () => {
+  const refunded = payment({ substatus: "refunded" });
+  const f = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: refunded }) } });
+  const r = parse(await f.handler(post({ id: "q1", paymentId: "pay_abc" })));
+  assert.equal(r.depositPaid, false);
+  assert.notEqual(f.quoteNow().depositPaid, true);
+  const c = fixture("create-deposit-checkout.js", { quote: { ...f.quoteNow(), depositStatus: "refunded", depositPaid: false }, whop: { "POST /checkout_configurations": checkoutOk } });
+  assert.equal((await c.handler(post({ id: "q1", t: "secret" }))).statusCode, 200);
+});
+
+test("partially refunded: the deposit stays paid and is flagged for review once; a new partly refunded payment isn't counted", async () => {
+  let current = payment();
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
+  await f.handler(signed(whEvent("payment.succeeded", current)));
+  current = payment({ substatus: "partially_refunded", refunded_amount: { amount: "50.00", currency: "usd" } });
+  await f.handler(signed(refundEvent("refund.created", current)));
+  await f.handler(signed(refundEvent("refund.updated", current)));
+  const q = f.quoteNow();
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.depositReviewPayments.length, 1);
+  assert.equal(q.depositReviewPayments[0].code, "partially_refunded");
+  const ns = notifications(f).filter((n) => n.title === "Deposit payment needs review");
+  assert.equal(ns.length, 1);
+  assert.match(ns[0].detail, /Partly refunded in Whop/);
+  // refunded_amount alone (no substatus) is read the same way.
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: payment({ refunded_amount: { amount: "10.00", currency: "usd" } }) }) } });
+  await g.handler(signed(whEvent("payment.succeeded", payment())));
+  assert.notEqual(g.quoteNow().depositPaid, true);
+  assert.equal(g.quoteNow().depositReviewPayments[0].code, "partially_refunded");
+});
+
+test("refunding the flagged second payment marks it refunded; refund events for other payments are ignored", async () => {
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": (c) => {
+    const id = c.path.split("/").pop();
+    return { body: id === "pay_2r" ? payment({ id: "pay_2", substatus: "refunded" }) : payment({ id }) };
+  } } });
+  await f.handler(signed(whEvent("payment.succeeded", payment({ id: "pay_1" }))));
+  await f.handler(signed(whEvent("payment.succeeded", payment({ id: "pay_2" }))));
+  // Whop now reads pay_2 as refunded (the mock serves it under pay_2r to switch state).
+  f.calls.length = 0;
+  const ev = refundEvent("refund.created", { id: "pay_2r", metadata: payment().metadata });
+  await f.handler(signed(ev));
+  const q = f.quoteNow();
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.depositWhopPaymentId, "pay_1");
+  assert.ok(q.depositExtraPayments[0].refundedAt);
+  assert.equal(notifications(f).filter((n) => n.title === "Deposit refunded").length, 0);
+
+  const other = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: payment({ metadata: { type: "other" } }) }) } });
+  assert.equal(parse(await other.handler(signed(refundEvent("refund.created", payment(), "current")))).ignored, true);
+  assert.equal(parse(await other.handler(signed(refundEvent("refund.created", payment({ metadata: { type: "other" } }))))).ignored, true);
+});
+
+test("a refund event whose payment can't be read is left for Whop to retry (not marked handled)", async () => {
+  let up = false;
+  const f = fixture("whop-webhook.js", { quote: { depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_abc" }, whop: { "GET /payments/:id": () => (up ? { body: payment({ substatus: "refunded" }) } : { status: 503, body: {} }) } });
+  const req = signed(refundEvent("refund.created", payment()), { id: "msg_refund" });
+  assert.equal((await f.handler(req)).statusCode, 503);
+  assert.equal(f.quoteNow().depositPaid, true);
+  up = true;
+  assert.equal(parse(await f.handler(req)).result, "updated");
+  assert.equal(f.quoteNow().depositStatus, "refunded");
+});
