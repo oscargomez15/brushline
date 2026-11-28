@@ -93,6 +93,14 @@ function moneyCents(value) {
   return m[1] ? -cents : cents;
 }
 
+// Whop rejects an inline plan title over 30 characters ("Title is too long (maximum is 30 characters)", sandbox
+// 2026-11-28; not in the API reference). Keeps the start of the title, which carries the document number.
+const WHOP_TITLE_MAX = 30;
+function whopTitle(text) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  return t.length <= WHOP_TITLE_MAX ? t : t.slice(0, WHOP_TITLE_MAX).trim();
+}
+
 const createCheckoutConfiguration = (cfg, body, idempotencyKey, fetchImpl) =>
   whopRequest(cfg, "POST", "/checkout_configurations", { body, idempotencyKey, fetchImpl });
 
@@ -112,6 +120,8 @@ module.exports = {
   whopConfig,
   whopRequest,
   moneyCents,
+  WHOP_TITLE_MAX,
+  whopTitle,
   createCheckoutConfiguration,
   getPayment,
   listVariantPayments,

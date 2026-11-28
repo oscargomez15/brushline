@@ -177,7 +177,7 @@ test("card checkout: amount + fee, card-only methods, metadata, redirect, pinned
   assert.equal(headers["Api-Version-Date"], "2026-11-25");
   assert.match(headers["Idempotency-Key"], /^quote-deposit:q1:card:41109:40000$/);
   assert.equal(body.account_id, "biz_test123");
-  assert.deepEqual(body.variant, { billing_type: "one_time", initial_price: 411.09, currency: "usd", title: "Deposit – Quote EST-100", description: "Deposit $400.00 + Card processing fee $11.09", visibility: "hidden" });
+  assert.deepEqual(body.variant, { billing_type: "one_time", initial_price: 411.09, currency: "usd", title: "Deposit EST-100", description: "Quote EST-100 deposit $400.00 + Card processing fee $11.09", visibility: "hidden" });
   assert.deepEqual(body.metadata, { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "11.09" });
   assert.equal(body.redirect_url, "https://brushline.example/quote/q1?deposit=return&t=secret");
   assert.deepEqual(body.payment_method_configuration, { enabled: ["card", "apple_pay", "google_pay"], disabled: [], include_platform_defaults: false });
@@ -188,13 +188,30 @@ test("card checkout: amount + fee, card-only methods, metadata, redirect, pinned
   assert.equal(q.depositPaid, undefined);
 });
 
+test("plan title stays within Whop's 30-character limit for real quote numbers; detail stays in the description", async () => {
+  // Whop sandbox 2026-11-28: "Title is too long (maximum is 30 characters)" for "Deposit – Quote EST-112826-6722" (31).
+  for (const quoteNumber of ["EST-112826-6722", "EST-123199-9999", "EST-QCARD"]) {
+    const f = fixture("create-deposit-checkout.js", { quote: { quoteNumber }, whop: { "POST /checkout_configurations": checkoutOk } });
+    const res = await f.handler(post({ id: "q1", t: "secret" }));
+    assert.equal(res.statusCode, 200);
+    const { title, description } = f.calls[0].body.variant;
+    assert.ok(title.length <= 30, `${title} is ${title.length} characters`);
+    assert.equal(title, `Deposit ${quoteNumber}`);
+    assert.equal(description, `Quote ${quoteNumber} deposit $400.00 + Card processing fee $11.09`);
+  }
+  const { whopTitle, WHOP_TITLE_MAX } = require("../netlify/functions/_whop");
+  assert.equal(WHOP_TITLE_MAX, 30);
+  assert.equal(whopTitle("Deposit " + "X".repeat(40)).length, 30);
+  assert.equal(whopTitle("  Deposit   EST-1  "), "Deposit EST-1");
+});
+
 test("ACH checkout: 1.5% capped at $5, ACH-only methods", async () => {
   const f = fixture("create-deposit-checkout.js", { whop: { "POST /checkout_configurations": checkoutOk } });
   const res = await f.handler(post({ id: "q1", t: "secret", method: "ach" }));
   assert.equal(res.statusCode, 200);
   const { body } = f.calls[0];
   assert.equal(body.variant.initial_price, 405);
-  assert.equal(body.variant.description, "Deposit $400.00 + Bank ACH fee $5.00");
+  assert.equal(body.variant.description, "Quote EST-100 deposit $400.00 + Bank ACH fee $5.00");
   assert.deepEqual(body.metadata, { quoteId: "q1", type: "quote_deposit", method: "ach", deposit: "400.00", fee: "5.00" });
   assert.deepEqual(body.payment_method_configuration, { enabled: ["us_bank_account"], disabled: [], include_platform_defaults: false });
   const small = fixture("create-deposit-checkout.js", { quote: { grandTotal: 25 }, whop: { "POST /checkout_configurations": checkoutOk } });

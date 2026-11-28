@@ -16,6 +16,8 @@ function safeStr(v) {
   return (v || "").toString().trim();
 }
 
+const { whopTitle } = require("./_whop");
+
 // Card checkout: card plus the card wallets. Bank transfer checkout: US ACH only. No financing on either.
 const PAYMENT_METHODS = {
   card: { enabled: ["card", "apple_pay", "google_pay"], disabled: [], include_platform_defaults: false },
@@ -132,8 +134,9 @@ exports.handler = async (event) => {
         billing_type: "one_time",
         initial_price: charge.total,
         currency: "usd",
-        title: `Deposit – Quote ${quoteNumber}`,
-        description: `Deposit $${money(charge.depositCents)} + ${feeLabel} $${money(charge.feeCents)}`,
+        // Whop caps plan titles at 30 characters: the quote number goes in the title, the detail in the description.
+        title: whopTitle(`Deposit ${quoteNumber}`),
+        description: `Quote ${quoteNumber} deposit $${money(charge.depositCents)} + ${feeLabel} $${money(charge.feeCents)}`,
         visibility: "hidden",
       },
       metadata: {
