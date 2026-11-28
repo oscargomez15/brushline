@@ -475,6 +475,12 @@ test("a second paid payment on a paid quote is flagged for refund, never double 
   assert.equal(q.depositExtraPayments[0].paymentId, "pay_2");
   assert.equal(q.depositExtraPayments[0].amount, 411.09);
   assert.ok(f.logs.some((l) => /refund/.test(String(l[0]))));
+  // Oscar is alerted once (the re-sent pay_2 adds nothing).
+  const alerts = notifications(f).filter((n) => n.title === "Second deposit payment — refund it in Whop");
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].type, "payment");
+  assert.equal(alerts[0].detail, "Jane Customer · EST-100 · The deposit was already paid · $411.09");
+  assert.equal(alerts[0].href, "/crm/estimates/find");
 });
 
 test("webhook reads legacy numeric amounts", async () => {
