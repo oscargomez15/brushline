@@ -302,7 +302,7 @@ test("T7 Whop request: inline one-time plan, new plan per link, card + card_pres
   assert.ok(w.calls[0].url.startsWith("https://sandbox-api.whop.com/api/v1/"));
   assert.equal(headers["Api-Version-Date"], "2026-11-25");
   assert.equal(headers.Authorization, "Bearer apik_test");
-  assert.equal(headers["Idempotency-Key"], `tap-link:${linkId}`);
+  assert.match(headers["Idempotency-Key"], new RegExp(`^tap-link:${linkId}:[0-9a-f]{16}$`));
   const methods = { enabled: ["card", "card_present", "apple_pay", "google_pay"], disabled: [], include_platform_defaults: false };
   assert.deepEqual(body, {
     account_id: "biz_test123",
