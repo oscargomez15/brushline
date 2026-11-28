@@ -737,6 +737,7 @@ test("T28 deposit already paid online when the tap lands: kept for refund, not d
   assert.equal(after.depositExtraPayments[0].method, "tap");
   assert.match(w.notifications()[0].detail, /^Jane Customer · EST-100 · The deposit was already paid: refund this payment in Whop · \$411\.09$/);
   assert.equal(w.notifications()[0].href, "/crm/estimates/find");
+  assert.equal(w.notifications().length, 1, "one alert for the extra tap, not two");
 });
 
 test("T29 Bank ACH clearing, then tap: tap pays the deposit; the ACH succeeding later is flagged as extra", async () => {

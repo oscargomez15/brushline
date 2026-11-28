@@ -299,9 +299,11 @@ async function recordOnQuote(link, payment, { inPerson, amountCheck, siteID, tok
   });
   if (!saved.previous) return "quote_missing";
   if (!saved.changed) return "recorded"; // already this quote's deposit payment
-  await notifyDepositChange(saved.previous, saved.value);
   const extra = (saved.value.depositExtraPayments || []).length > (saved.previous.depositExtraPayments || []).length;
-  return extra ? "deposit_already_paid" : "recorded";
+  // A tap on an already-paid deposit gets the Tap to Pay "needs review" alert (flag below), not a second one.
+  if (extra) return "deposit_already_paid";
+  await notifyDepositChange(saved.previous, saved.value);
+  return "recorded";
 }
 
 module.exports = {
