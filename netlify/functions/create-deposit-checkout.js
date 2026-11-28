@@ -104,11 +104,14 @@ exports.handler = async (event) => {
     const checkouts = quote.depositCheckouts && typeof quote.depositCheckouts === "object" ? quote.depositCheckouts : {};
     const existing = checkouts[method];
 
-    // Same method and amount: reuse the checkout already created (double clicks, two tabs, reopening the modal).
+    // Same method and amount: reuse the checkout already created (double clicks, two tabs, reopening the modal). Only
+    // when it was made in the same Whop environment and account: a sandbox link never reaches a production customer.
     if (
       existing?.url &&
       existing.totalCents === charge.totalCents &&
-      existing.depositCents === charge.depositCents
+      existing.depositCents === charge.depositCents &&
+      existing.environment === whop.environment &&
+      existing.accountId === whop.accountId
     ) {
       return json(200, {
         ok: true,
@@ -181,6 +184,8 @@ exports.handler = async (event) => {
               depositCents: charge.depositCents,
               feeCents: charge.feeCents,
               totalCents: charge.totalCents,
+              environment: whop.environment,
+              accountId: whop.accountId,
               createdAt: now,
             },
           },

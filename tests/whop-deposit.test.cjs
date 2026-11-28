@@ -206,7 +206,7 @@ test("card checkout: amount + fee, card-only methods, metadata, redirect, pinned
   const q = f.quoteNow();
   assert.equal(q.depositRequired, 400);
   assert.equal(q.depositCheckoutConfigId, "ch_card");
-  assert.deepEqual(q.depositCheckouts.card, { ...q.depositCheckouts.card, id: "ch_card", variantId: "plan_card", totalCents: 41109, depositCents: 40000, feeCents: 1109 });
+  assert.deepEqual(q.depositCheckouts.card, { ...q.depositCheckouts.card, id: "ch_card", variantId: "plan_card", totalCents: 41109, depositCents: 40000, feeCents: 1109, environment: "sandbox", accountId: "biz_test123" });
   assert.equal(q.depositPaid, undefined);
 });
 
@@ -807,4 +807,30 @@ test("a refund event whose payment can't be read is left for Whop to retry (not 
   up = true;
   assert.equal(parse(await f.handler(req)).result, "updated");
   assert.equal(f.quoteNow().depositStatus, "refunded");
+});
+
+test("a stored checkout is reused only in the same Whop environment and account (a sandbox link never reaches production)", async () => {
+  const sandboxLink = { ...STORED_CHECKOUTS.card };
+  const prodEnv = { ...ENV, WHOP_ENVIRONMENT: "production", WHOP_ACCOUNT_ID: "biz_live999" };
+  const prod = fixture("create-deposit-checkout.js", { env: prodEnv, quote: { depositCheckouts: { card: sandboxLink } }, whop: { "POST /checkout_configurations": (call) => ({ body: { id: "ch_live", purchase_url: "https://whop.com/checkout/ch_live/", variant: { id: "plan_live" } } }) } });
+  const r = parse(await prod.handler(post({ id: "q1", t: "secret" })));
+  assert.equal(r.url, "https://whop.com/checkout/ch_live/");
+  assert.equal(r.reused, undefined);
+  assert.equal(prod.calls.length, 1);
+  assert.equal(prod.calls[0].body.account_id, "biz_live999");
+  assert.deepEqual([prod.quoteNow().depositCheckouts.card.environment, prod.quoteNow().depositCheckouts.card.accountId], ["production", "biz_live999"]);
+  // Same environment, other account: new checkout too. Old links without environment/account: new checkout.
+  const otherAcct = fixture("create-deposit-checkout.js", { env: { ...ENV, WHOP_ACCOUNT_ID: "biz_other" }, quote: { depositCheckouts: { card: sandboxLink } }, whop: { "POST /checkout_configurations": checkoutOk } });
+  await otherAcct.handler(post({ id: "q1" }));
+  assert.equal(otherAcct.calls.length, 1);
+  const legacy = { ...sandboxLink };
+  delete legacy.environment;
+  delete legacy.accountId;
+  const old = fixture("create-deposit-checkout.js", { quote: { depositCheckouts: { card: legacy } }, whop: { "POST /checkout_configurations": checkoutOk } });
+  await old.handler(post({ id: "q1" }));
+  assert.equal(old.calls.length, 1);
+  // Same environment and account: reused, no Whop call.
+  const same = fixture("create-deposit-checkout.js", { quote: { depositCheckouts: { card: sandboxLink } }, whop: { "POST /checkout_configurations": checkoutOk } });
+  assert.equal(parse(await same.handler(post({ id: "q1" }))).reused, true);
+  assert.equal(same.calls.length, 0);
 });
