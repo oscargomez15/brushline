@@ -104,6 +104,46 @@ function moneyCents(value) {
   return m[1] ? -cents : cents;
 }
 
+// What the customer paid in USD cents (Whop's amount_charged = total + buyer fees, in the buyer's currency).
+function chargedUsdCents(payment) {
+  const charged = payment?.amount_charged;
+  const inUsd = !charged || typeof charged !== "object" || !charged.currency || charged.currency === "usd";
+  return (inUsd ? moneyCents(charged) : null) ?? moneyCents(payment?.usd_total) ?? moneyCents(payment?.total);
+}
+
+/**
+ * The amounts of a payment that decide whether it paid what we asked (docs.whop.com/api-reference/payments/payment):
+ * - `subtotal`: the price before discounts, tax and fees: the pre-tax/tip base, i.e. the plan's price;
+ * - `total`: the price after discounts plus tax added on top (`tax_behavior: exclusive`), without buyer fees;
+ * - `amount_charged`: what the buyer paid (total + buyer fees), in the buyer's currency.
+ * Returns USD cents: { baseCents, chargedCents, taxCents, extraCents, discounted } (base null when Whop gave none).
+ */
+function paymentAmounts(payment) {
+  const settlesUsd = !payment?.currency || payment.currency === "usd";
+  const usd = (v) => (v && typeof v === "object" && v.currency ? v.currency === "usd" : settlesUsd);
+  const cents = (v) => (v != null && usd(v) ? moneyCents(v) : null);
+  const subtotal = cents(payment?.subtotal);
+  const total = cents(payment?.total);
+  const tax = payment?.tax_behavior === "exclusive" ? cents(payment?.tax_amount) || 0 : 0;
+  const totalExTax = total != null ? total - tax : null;
+  const lineDiscount = (Array.isArray(payment?.line_items) ? payment.line_items : []).some((li) => (moneyCents(li?.discount_amount) || 0) > 0);
+  const discounted = Boolean(payment?.promo_code_id) || lineDiscount || (subtotal != null && totalExTax != null && totalExTax < subtotal);
+  // No tax recorded on a non-USD settlement: usd_total is the base.
+  const usdTotal = !settlesUsd && !tax ? moneyCents(payment?.usd_total) : null;
+  const baseCents = subtotal ?? totalExTax ?? usdTotal;
+  const chargedCents = chargedUsdCents(payment);
+  const extraCents = baseCents != null && chargedCents != null && chargedCents > baseCents ? chargedCents - baseCents : 0;
+  return { baseCents, chargedCents, taxCents: tax, extraCents, discounted };
+}
+
+// The plan (variant) id of a payment or checkout configuration, in any shape Whop has used.
+function planIdOf(obj) {
+  const direct = obj?.variant_id || obj?.variant?.id || obj?.plan_id || obj?.plan?.id;
+  if (direct) return String(direct);
+  const m = /\/checkout\/(plan_[A-Za-z0-9]+)/.exec(String(obj?.purchase_url || ""));
+  return m ? m[1] : null;
+}
+
 // Whop rejects an inline plan title over 30 characters ("Title is too long (maximum is 30 characters)", sandbox
 // 2026-11-28; not in the API reference). Keeps the start of the title, which carries the document number.
 const WHOP_TITLE_MAX = 30;
@@ -132,6 +172,9 @@ module.exports = {
   whopRequest,
   idempotencyKeyFor,
   moneyCents,
+  chargedUsdCents,
+  paymentAmounts,
+  planIdOf,
   WHOP_TITLE_MAX,
   whopTitle,
   createCheckoutConfiguration,

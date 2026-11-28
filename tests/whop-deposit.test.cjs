@@ -18,6 +18,12 @@ const ENV = {
 };
 
 // Loads a function with mocked Blobs and a mocked Whop API (fetch). Local `./_…` helpers run for real.
+// The checkouts create-deposit-checkout stores for the default quote ($1,000 total, 40% = $400 deposit).
+const STORED_CHECKOUTS = {
+  card: { id: "ch_card", url: "https://sandbox.whop.com/checkout/ch_card/", variantId: "plan_card", depositCents: 40000, feeCents: 1109, totalCents: 41109, environment: "sandbox", accountId: "biz_test123" },
+  ach: { id: "ch_ach", url: "https://sandbox.whop.com/checkout/ch_ach/", variantId: "plan_ach", depositCents: 40000, feeCents: 500, totalCents: 40500, environment: "sandbox", accountId: "biz_test123" },
+};
+
 function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   const stores = new Map();
   const calls = [];
@@ -56,6 +62,8 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
     viewToken: "secret",
     email: "customer@example.com",
     clientName: "Jane Customer",
+    // Payment-taking functions see a quote whose deposit checkouts exist (the checkout tests start without them).
+    ...(filename === "create-deposit-checkout.js" ? {} : { depositCheckouts: STORED_CHECKOUTS }),
     ...quote,
   };
   stores.set("quotes", new Map([["q1", baseQuote]]));
@@ -318,7 +326,7 @@ test("confirm with a payment id: paid marks the deposit (amount without fee, fee
 });
 
 test("confirm: pending → processing, failed → unchanged-payable, another quote's payment refused", async () => {
-  const pend = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", metadata: { ...payment().metadata, method: "ach", fee: "5.00" } }) }) } });
+  const pend = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", checkout_configuration_id: "ch_ach", total: { amount: "405.00", currency: "usd" }, metadata: { ...payment().metadata, method: "ach", fee: "5.00" } }) }) } });
   const p = parse(await pend.handler(post({ id: "q1", paymentId: "pay_abc" })));
   assert.equal(p.depositStatus, "processing");
   assert.equal(p.depositPaid, false);
@@ -414,7 +422,7 @@ test("webhook ignores unrelated events, non-deposit payments and unknown quotes"
 });
 
 test("webhook pending → processing → succeeded; late pending/failed never downgrade a paid deposit", async () => {
-  let current = payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", metadata: { ...payment().metadata, method: "ach", fee: "5.00" }, amount_charged: { amount: "405.00" } });
+  let current = payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", checkout_configuration_id: "ch_ach", total: { amount: "405.00", currency: "usd" }, metadata: { ...payment().metadata, method: "ach", fee: "5.00" }, amount_charged: { amount: "405.00" } });
   const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
   await f.handler(signed(whEvent("payment.pending", current)));
   assert.equal(f.quoteNow().depositStatus, "processing");
@@ -511,6 +519,9 @@ test("invoice from an unpaid or processing quote has no deposit; an old Stripe-p
 // ---------- failed Bank ACH (fails days later, after the customer left) ----------
 const achPayment = (over = {}) => payment({
   id: "pay_ach1",
+  checkout_configuration_id: "ch_ach",
+  total: { amount: "405.00", currency: "usd" },
+  subtotal: { amount: "405.00", currency: "usd" },
   status: "pending",
   substatus: "pending",
   paid_at: null,
@@ -638,4 +649,67 @@ test("race: saving a new checkout link never erases a deposit paid meanwhile", a
   const q = f.quoteNow();
   assert.equal(q.depositStatus, "paid");
   assert.equal(q.depositCheckouts.card.id, "ch_card");
+});
+
+// ---------- only a payment on the quote's own checkout, for its stored total, pays the deposit ----------
+test("a $1 payment carrying deposit metadata is not the deposit: needs review, Oscar alerted once, deposit unpaid", async () => {
+  const cheap = payment({ id: "pay_cheap", checkout_configuration_id: "ch_other", variant_id: "plan_other", amount_charged: { amount: "1.00", currency: "usd" }, total: { amount: "1.00", currency: "usd" }, subtotal: { amount: "1.00", currency: "usd" } });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: cheap }) } });
+  await f.handler(signed(whEvent("payment.succeeded", cheap)));
+  await f.handler(signed(whEvent("payment.succeeded", cheap)));
+  const q = f.quoteNow();
+  assert.notEqual(q.depositPaid, true);
+  assert.notEqual(q.depositStatus, "paid");
+  assert.equal(q.depositReviewPayments.length, 1);
+  assert.deepEqual({ ...q.depositReviewPayments[0], flaggedAt: null }, { paymentId: "pay_cheap", method: "card", code: "unknown_checkout", reason: "Not paid through this quote's deposit checkout: check it in Whop", amount: 1, paidAt: "2026-11-28T12:00:00Z", flaggedAt: null });
+  const ns = notifications(f);
+  assert.equal(ns.length, 1);
+  assert.equal(ns[0].title, "Deposit payment needs review");
+  assert.equal(ns[0].detail, "Jane Customer · EST-100 · Not paid through this quote's deposit checkout: check it in Whop · $1.00");
+
+  // Same $1 on the quote's real checkout (its price edited or a different plan amount): amount mismatch, not paid.
+  const onOurs = payment({ id: "pay_one", amount_charged: { amount: "1.00", currency: "usd" }, total: { amount: "1.00", currency: "usd" }, subtotal: { amount: "1.00", currency: "usd" } });
+  const g = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: onOurs }) } });
+  const r = parse(await g.handler(post({ id: "q1", paymentId: "pay_one" })));
+  assert.equal(r.depositPaid, false);
+  assert.equal(g.quoteNow().depositReviewPayments[0].code, "amount_mismatch");
+});
+
+test("a promo-discounted payment on the right checkout needs review (never paid)", async () => {
+  const promo = payment({ promo_code_id: "promo_abc", subtotal: { amount: "411.09", currency: "usd" }, total: { amount: "205.55", currency: "usd" }, amount_charged: { amount: "205.55", currency: "usd" } });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: promo }) } });
+  await f.handler(signed(whEvent("payment.succeeded", promo)));
+  assert.notEqual(f.quoteNow().depositPaid, true);
+  assert.equal(f.quoteNow().depositReviewPayments[0].code, "discounted");
+  assert.equal(notifications(f)[0].title, "Deposit payment needs review");
+  // A discount recorded only on the line item, without a promo code id.
+  const line = payment({ subtotal: { amount: "411.09", currency: "usd" }, line_items: [{ discount_amount: { amount: "10.00", currency: "usd" } }], total: { amount: "401.09", currency: "usd" } });
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: line }) } });
+  await g.handler(signed(whEvent("payment.succeeded", line)));
+  assert.equal(g.quoteNow().depositReviewPayments[0].code, "discounted");
+});
+
+test("the deposit matches on the plan id when Whop gives no checkout id; tax added on top still counts the base", async () => {
+  const byPlan = payment({ checkout_configuration_id: null, variant_id: "plan_card" });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: byPlan }) } });
+  await f.handler(signed(whEvent("payment.succeeded", byPlan)));
+  assert.equal(f.quoteNow().depositPaid, true);
+  assert.equal(f.quoteNow().depositAmount, 400);
+  const taxed = payment({ subtotal: { amount: "411.09", currency: "usd" }, tax_behavior: "exclusive", tax_amount: { amount: "32.89", currency: "usd" }, total: { amount: "443.98", currency: "usd" }, amount_charged: { amount: "443.98", currency: "usd" } });
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: taxed }) } });
+  await g.handler(signed(whEvent("payment.succeeded", taxed)));
+  assert.equal(g.quoteNow().depositPaid, true);
+  assert.equal(g.quoteNow().depositStripeChargeTotal, 411.09);
+});
+
+test("amounts come from the stored checkout, not the payment's metadata; a mismatched pending payment never holds the deposit", async () => {
+  const lying = payment({ metadata: { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "9999.00", fee: "0.01" } });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: lying }) } });
+  await f.handler(signed(whEvent("payment.succeeded", lying)));
+  assert.equal(f.quoteNow().depositAmount, 400);
+  assert.equal(f.quoteNow().depositProcessingFee, 11.09);
+  const pend = payment({ status: "pending", substatus: "pending", paid_at: null, total: { amount: "1.00", currency: "usd" }, subtotal: { amount: "1.00", currency: "usd" } });
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: pend }) } });
+  await g.handler(signed(whEvent("payment.pending", pend)));
+  assert.notEqual(g.quoteNow().depositStatus, "processing");
 });
