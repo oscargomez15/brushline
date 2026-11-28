@@ -1324,6 +1324,9 @@ const paintOptions = allowedPaintKeys
               <div className="pkg-footer-left">
                 <div className="pkg-footer-label">PACKAGE TOTAL</div>
                 <div className="pkg-footer-amt">{fmtMoney(displayedGrandTotal)}</div>
+                {bankPaymentFailed && isApproved && (
+                  <div className="pkg-footer-note-compact" role="status">{bankPaymentFailedText}</div>
+                )}
               </div>
 
               <div className="pkg-footer-right">

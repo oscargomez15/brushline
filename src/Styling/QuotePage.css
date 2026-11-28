@@ -2076,7 +2076,6 @@ button {
 
 .pkg-footer-note {
   flex-basis: 100%;
-  grid-column: 1 / -1; /* phones: the footer is a grid */
   font-size: 13px;
   font-weight: 700;
   color: #fecaca;
@@ -2090,4 +2089,25 @@ button {
   background: #fef2f2;
   border: 1px solid #fecaca;
   border-radius: 10px;
+}
+
+/* Phones and tablets: the footer is a grid that is already as tall as it can be at the top of the page, so the note
+   goes under the package total (unused space in the left column) instead of adding a row. */
+.pkg-footer-note-compact {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .pkg-footer.has-note > .pkg-footer-note {
+    display: none;
+  }
+
+  .pkg-footer-note-compact {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #fecaca;
+  }
 }
