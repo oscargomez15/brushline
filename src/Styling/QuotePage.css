@@ -2076,6 +2076,7 @@ button {
 
 .pkg-footer-note {
   flex-basis: 100%;
+  grid-column: 1 / -1; /* phones: the footer is a grid */
   font-size: 13px;
   font-weight: 700;
   color: #fecaca;
