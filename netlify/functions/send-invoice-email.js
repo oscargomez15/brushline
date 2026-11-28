@@ -1,5 +1,5 @@
 const { trackEmail } = require("./_customer-activity");
-const { getStore } = require("@netlify/blobs");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 const { Resend } = require("resend");
 const { buildInvoicePdfBase64 } = require("./_invoice-pdf");
 function safeStr(v) {
@@ -211,7 +211,7 @@ exports.handler = async (event, context) => {
       return json(400, { error: "invoiceId is required" });
     }
 
-    const invoicesStore = getStore("invoices", { siteID, token });
+    const invoicesStore = strongStore("invoices", siteID, token);
     const invoice = await invoicesStore.get(invoiceId, { type: "json" });
 
     if (!invoice) {
@@ -290,35 +290,40 @@ exports.handler = async (event, context) => {
 
     if (emailResult?.error) throw new Error(emailResult.error.message || "Email delivery failed");
 
-    const invoicesIndexStore = getStore("invoices_index", { siteID, token });
+    const invoicesIndexStore = strongStore("invoices_index", siteID, token);
 
     const now = new Date().toISOString();
 
-    const updated = {
-    ...invoice,
+    // Conditional write on the latest invoice (the email and PDF take a while): a Tap to Pay payment recorded meanwhile
+    // is kept, and the status is worked out from that latest copy, as before.
+    const sentChange = (current) => ({
+    ...current,
     sentAt: now,
-    status: invoice.status === "draft" ? "sent" : invoice.status || "sent",
+    status: current.status === "draft" ? "sent" : current.status || "sent",
     paymentStatus:
-        Number(invoice.depositPaid || 0) >= Number(invoice.grandTotal || 0)
+        Number(current.depositPaid || 0) >= Number(current.grandTotal || 0)
         ? "paid"
-        : Number(invoice.depositPaid || 0) > 0
+        : Number(current.depositPaid || 0) > 0
             ? "partial"
             : "unpaid",
     updatedAt: now,
-    };
-
-    await invoicesStore.setJSON(invoice.id, updated);
-
-    const existingIndex = await invoicesIndexStore.get(invoice.id, { type: "json" });
-    if (existingIndex) {
-    await invoicesIndexStore.setJSON(invoice.id, {
-        ...existingIndex,
-        updatedAt: now,
-        status: updated.status,
-        paymentStatus: updated.paymentStatus,
-        balanceDue: updated.balanceDue,
     });
-    }
+    const saved = await updateWithEtag(invoicesStore, invoice.id, (current) => (current ? { value: sentChange(current) } : null));
+    const updated = saved.value || sentChange(invoice);
+
+    await updateWithEtag(invoicesIndexStore, invoice.id, (existingIndex) =>
+    existingIndex
+        ? {
+            value: {
+            ...existingIndex,
+            updatedAt: now,
+            status: updated.status,
+            paymentStatus: updated.paymentStatus,
+            balanceDue: updated.balanceDue,
+            },
+        }
+        : null
+    );
 
     return json(200, { ok: true, sentTo: to, pdfAttached: true });
   } catch (err) {

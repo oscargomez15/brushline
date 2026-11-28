@@ -50,7 +50,7 @@ const baseQuote = (over = {}) => ({
 });
 
 // One shared world (stores + Whop + mail) that several function handlers run against, like one Netlify site.
-function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], whop = {} } = {}) {
+function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], whop = {}, stubs = {} } = {}) {
   const stores = new Map();
   const etags = new Map();
   const calls = [];
@@ -142,6 +142,7 @@ function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], 
       if (id === "@netlify/blobs") return { getStore };
       if (id === "resend") return { Resend };
       if (id === "./_quote-number") return { getQuoteNumber: (q) => q.quoteNumber };
+      if (stubs[id]) return stubs[id];
       if (id.startsWith(".")) return load(require.resolve(path.join(dir, id)));
       return require(id);
     };
@@ -1045,4 +1046,46 @@ test("refund of a flagged tap is only noted; refunds of payments on no link are 
   assert.equal(parse(await deliver(w, "refund.created", refundOf(stranger))).ignored, true);
   const other = { id: "pay_other", metadata: { type: "something_else" } };
   assert.equal(parse(await deliver(w, "refund.created", { id: "rf_o", payment: other })).ignored, true);
+});
+
+// ======================= other invoice writes never erase a tap =======================
+test("race: the customer viewing the invoice while a tap lands keeps the tap (viewedAt still saved)", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const tap = paymentFor(w, link);
+  let raced = false;
+  w.hooks.afterRead = async (store) => {
+    if (store !== "invoices" || raced) return;
+    raced = true;
+    assert.equal(parse(await deliver(w, "payment.succeeded", tap)).result, "recorded");
+  };
+  const res = await w.fn("get-public-invoice.js")({ httpMethod: "GET", queryStringParameters: { id: "inv1", t: "view-secret" } });
+  assert.equal(res.statusCode, 200);
+  assert.ok(raced);
+  const inv = w.row("invoices", "inv1");
+  assert.deepEqual(inv.payments.map((p) => p.method), ["whop_tap"]);
+  assert.equal(inv.balanceDue, 900);
+  assert.equal(inv.viewedBy, "customer");
+  assert.ok(inv.viewedAt);
+});
+
+test("race: sending the invoice while a tap lands keeps the tap; status follows the latest copy", async () => {
+  // The PDF library can't run inside this sandbox; the PDF itself isn't what's tested here.
+  const w = world({ stubs: { "./_invoice-pdf": { buildInvoicePdfBase64: async () => "cGRm" } } });
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const tap = paymentFor(w, link);
+  let raced = false;
+  w.hooks.afterRead = async (store) => {
+    if (store !== "invoices" || raced) return;
+    raced = true;
+    assert.equal(parse(await deliver(w, "payment.succeeded", tap)).result, "recorded");
+  };
+  const res = await w.fn("send-invoice-email.js")(post({ invoiceId: "inv1" }), auth);
+  assert.equal(res.statusCode, 200, res.body);
+  assert.ok(raced);
+  const inv = w.row("invoices", "inv1");
+  assert.deepEqual(inv.payments.map((p) => p.method), ["whop_tap"]);
+  assert.equal(inv.paymentStatus, "partial");
+  assert.ok(inv.sentAt);
+  assert.equal(w.row("invoices_index", "inv1").paymentStatus, "partial");
 });
