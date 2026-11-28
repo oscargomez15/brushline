@@ -1,6 +1,7 @@
 import CrmModal from "../../Components/CrmModal";
 import { showNotice } from "../../Components/CrmDialog";
 import SendConfirmationModal from "../../Components/SendConfirmationModal";
+import TapToPayModal from "../../Components/TapToPayModal";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import netlifyIdentity from "netlify-identity-widget";
@@ -88,6 +89,7 @@ export default function InvoiceEditor() {
   const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [tapOpen, setTapOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
@@ -883,6 +885,9 @@ const previewUrl = invoice?.id
         }
         .payment-cta:hover { background: #1d4ed8; }
         .payment-cta:disabled { cursor: not-allowed; opacity: .55; box-shadow: none; }
+        .payment-cta.secondary { margin-top: 8px; background: #fff; color: #1d4ed8; border: 1px solid #2563eb; box-shadow: none; }
+        .payment-cta.secondary:hover { background: #eff6ff; }
+        .payment-cta-hint { margin: 6px 2px 0; color: #64748b; font-size: 12px; line-height: 1.45; text-align: center; }
         .payment-backdrop {
           position: fixed;
           inset: 0;
@@ -1289,6 +1294,14 @@ const previewUrl = invoice?.id
             >
               {balanceDue <= 0 ? "Invoice Paid in Full" : "Record Payment"}
             </button>
+            {id && balanceDue > 0 ? (
+              <>
+                <button type="button" className="payment-cta secondary" onClick={() => { setErr(""); setTapOpen(true); }}>
+                  Collect with Tap to Pay – {fmtMoney(balanceDue)}
+                </button>
+                <p className="payment-cta-hint">Opens the Whop app on your iPhone. The payment records itself.</p>
+              </>
+            ) : null}
             </div>
 
           </div>
@@ -1378,6 +1391,16 @@ const previewUrl = invoice?.id
               </div>
             </div>
           </CrmModal>
+        ) : null}
+        {tapOpen ? (
+          <TapToPayModal
+            kind="invoice"
+            id={id}
+            title="Collect with Tap to Pay"
+            subtitle={`${invoice.invoiceNumber || "Invoice"} · ${invoice.clientName || "Customer"}`}
+            balance={balanceDue}
+            onClose={() => setTapOpen(false)}
+          />
         ) : null}
         {previewOpen ? (
           <CrmModal label="Invoice preview"

@@ -1,0 +1,25 @@
+/* "Collect with Tap to Pay" dialog (invoice editor + estimates). Built on the shared CRM dialog (CrmModal.css). */
+.ttp-dialog { width: min(480px, 100%); padding: 0; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.ttp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.ttp-head h2 { margin: 0 0 4px; }
+.ttp-head .modal-sub { margin: 0; }
+.ttp-body { padding: 22px 24px calc(22px + env(safe-area-inset-bottom)); overflow-y: auto; }
+.ttp-field { display: grid; gap: 7px; margin-bottom: 18px; }
+.ttp-field label { color: #475569; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.ttp-amount-row { position: relative; }
+.ttp-amount-row span { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 20px; font-weight: 800; pointer-events: none; }
+.crm-modal-backdrop.crm-modal-backdrop .ttp-amount-row input { width: 100%; padding: 11px 12px 11px 30px; font-size: 20px; font-weight: 800; }
+.ttp-help { color: #64748b; font-size: 13px; line-height: 1.5; }
+.ttp-error-text { color: #b91c1c; }
+.ttp-summary { margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: #eff6ff; color: #1e3a8a; display: grid; gap: 8px; }
+.ttp-summary div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.ttp-summary dt, .ttp-summary dd { margin: 0; }
+.ttp-summary .ttp-total { padding-top: 8px; border-top: 1px solid #bfdbfe; font-weight: 900; font-size: 17px; color: #0f172a; }
+.ttp-note { margin: 0; color: #64748b; font-size: 13px; line-height: 1.55; }
+.ttp-note-strong { padding: 12px 14px; border-radius: 12px; background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
+.ttp-error { margin-top: 14px; padding: 11px 13px; border-radius: 11px; background: #fef2f2; color: #b91c1c; font-size: 14px; }
+.ttp-actions { margin-top: 20px; }
+@media (max-width: 520px) {
+  .ttp-actions { flex-direction: column-reverse; }
+  .ttp-actions button { width: 100%; }
+}
