@@ -1,6 +1,6 @@
-const { getStore } = require("@netlify/blobs");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 const { getQuoteNumber } = require("./_quote-number");
-const { whopConfig, createCheckoutConfiguration } = require("./_whop");
+const { whopConfig, createCheckoutConfiguration, safeErrorDetail } = require("./_whop");
 const { DEPOSIT_TYPE, isDepositPaid, depositRequiredFor } = require("./_quote-deposit");
 const { depositCharge } = require("../../src/utils/depositFees");
 
@@ -67,7 +67,7 @@ exports.handler = async (event) => {
       return json(400, { error: "Invalid payment method" });
     }
 
-    const quotes = getStore("quotes", { siteID, token });
+    const quotes = strongStore("quotes", siteID, token);
     const quote = await quotes.get(quoteId, { type: "json" });
 
     if (!quote) {
@@ -103,11 +103,14 @@ exports.handler = async (event) => {
     const checkouts = quote.depositCheckouts && typeof quote.depositCheckouts === "object" ? quote.depositCheckouts : {};
     const existing = checkouts[method];
 
-    // Same method and amount: reuse the checkout already created (double clicks, two tabs, reopening the modal).
+    // Same method and amount: reuse the checkout already created (double clicks, two tabs, reopening the modal). Only
+    // when it was made in the same Whop environment and account: a sandbox link never reaches a production customer.
     if (
       existing?.url &&
       existing.totalCents === charge.totalCents &&
-      existing.depositCents === charge.depositCents
+      existing.depositCents === charge.depositCents &&
+      existing.environment === whop.environment &&
+      existing.accountId === whop.accountId
     ) {
       return json(200, {
         ok: true,
@@ -162,26 +165,32 @@ exports.handler = async (event) => {
     }
 
     const now = new Date().toISOString();
-    // Re-read so a webhook that landed meanwhile isn't overwritten.
-    const latest = (await quotes.get(quoteId, { type: "json" })) || quote;
-    await quotes.setJSON(quoteId, {
-      ...latest,
-      depositPercent,
-      depositRequired: charge.deposit,
-      depositCheckoutConfigId: config.id,
-      depositCheckouts: {
-        ...(latest.depositCheckouts || {}),
-        [method]: {
-          id: config.id,
-          url: purchaseUrl,
-          variantId: config.variant?.id || config.plan?.id || null,
-          depositCents: charge.depositCents,
-          feeCents: charge.feeCents,
-          totalCents: charge.totalCents,
-          createdAt: now,
+    // Conditional write on the latest quote, so a webhook that lands meanwhile isn't overwritten.
+    await updateWithEtag(quotes, quoteId, (current) => {
+      if (!current) return null;
+      return {
+        value: {
+          ...current,
+          depositPercent,
+          depositRequired: charge.deposit,
+          depositCheckoutConfigId: config.id,
+          depositCheckouts: {
+            ...(current.depositCheckouts || {}),
+            [method]: {
+              id: config.id,
+              url: purchaseUrl,
+              variantId: config.variant?.id || config.plan?.id || null,
+              depositCents: charge.depositCents,
+              feeCents: charge.feeCents,
+              totalCents: charge.totalCents,
+              environment: whop.environment,
+              accountId: whop.accountId,
+              createdAt: now,
+            },
+          },
+          updatedAt: now,
         },
-      },
-      updatedAt: now,
+      };
     });
 
     return json(200, {
@@ -193,18 +202,17 @@ exports.handler = async (event) => {
       total: charge.total,
     });
   } catch (err) {
+    // Whop's own message is for the server log only (no keys or customer data); the customer gets a plain one.
     console.error("create-deposit-checkout failed:", {
       name: err?.name,
       status: err?.status,
-      message: err?.message,
+      detail: safeErrorDetail(err?.message),
     });
 
     const fromWhop = err?.name === "WhopError";
     return json(fromWhop ? 502 : 500, {
       error: "create-deposit-checkout failed",
-      message: fromWhop
-        ? `We couldn't open the payment page (${err.message}). Please try again.`
-        : "We couldn't open the payment page. Please try again.",
+      message: "We couldn't open the payment page. Please try again.",
     });
   }
 };

@@ -757,12 +757,21 @@ test("T30 deposit tap: wrong amount or quote deleted → flagged, quote unchange
 });
 
 test("T25 online deposit payments still go through the deposit path untouched", async () => {
-  const w = world();
-  const p = { id: "pay_dep", status: "paid", substatus: "succeeded", payment_method_type: "card", variant_id: "plan_card", amount_charged: usd(41109), metadata: { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "11.09" } };
+  // The quote's own card checkout, as create-deposit-checkout stores it.
+  const card = { id: "ch_card", variantId: "plan_card", depositCents: 40000, feeCents: 1109, totalCents: 41109, environment: "sandbox", accountId: "biz_test123" };
+  const w = world({ quotes: [baseQuote({ depositCheckouts: { card } })] });
+  const p = { id: "pay_dep", status: "paid", substatus: "succeeded", payment_method_type: "card", variant_id: "plan_card", amount_charged: usd(41109), total: usd(41109), metadata: { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "11.09" } };
   w.payments.set(p.id, p);
   assert.equal(parse(await deliver(w, "payment.succeeded", p)).result, "updated");
   assert.equal(w.row("quotes", "q1").depositMethod, "card");
+  assert.equal(w.row("quotes", "q1").depositPaid, true);
   assert.equal(w.links().length, 0);
+  // Deposit metadata on a plan the quote never had: not the deposit (review), and not a Tap to Pay link either.
+  const w2 = world();
+  w2.payments.set(p.id, p);
+  assert.equal(parse(await deliver(w2, "payment.succeeded", p)).result, "updated");
+  assert.notEqual(w2.row("quotes", "q1").depositPaid, true);
+  assert.equal(w2.row("quotes", "q1").depositReviewPayments[0].code, "unknown_checkout");
 });
 
 // ======================= shared invoice payment code (record-invoice-payment after the refactor) =======================

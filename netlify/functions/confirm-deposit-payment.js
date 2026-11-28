@@ -1,11 +1,11 @@
-const { getStore } = require("@netlify/blobs");
+const { strongStore } = require("./_blob-update");
 const { whopConfig, getPayment, listVariantPayments } = require("./_whop");
 const {
   isDepositPaid,
   paymentOutcome,
   foreignReason,
   applyDepositPayment,
-  saveDepositQuote,
+  updateDepositQuote,
   notifyDepositChange,
   depositView,
 } = require("./_quote-deposit");
@@ -77,8 +77,8 @@ exports.handler = async (event) => {
       return json(400, { ok: false, error: "Invalid payment id" });
     }
 
-    const quotes = getStore("quotes", { siteID, token });
-    const quotesIndex = getStore("quotes_index", { siteID, token });
+    const quotes = strongStore("quotes", siteID, token);
+    const quotesIndex = strongStore("quotes_index", siteID, token);
     const quote = await quotes.get(quoteId, { type: "json" });
 
     if (!quote) {
@@ -88,9 +88,9 @@ exports.handler = async (event) => {
     let payments;
     if (paymentId) {
       const payment = await getPayment(whop, paymentId);
-      const reason = foreignReason(quote, payment);
-      if (reason) {
-        return json(400, { ok: false, error: `Payment ${reason}` });
+      // Another quote's payment (or not a deposit) answers exactly like an unknown payment id: nothing to learn.
+      if (foreignReason(quote, payment)) {
+        return json(404, { ok: false, error: "Payment not found" });
       }
       payments = [payment];
     } else if (isDepositPaid(quote)) {
@@ -101,13 +101,15 @@ exports.handler = async (event) => {
 
     // Apply oldest first so the newest outcome wins, with paid never undone.
     payments.sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
-    let next = quote;
-    for (const p of payments) next = applyDepositPayment(next, p) || next;
-
-    if (next !== quote) {
-      await saveDepositQuote(quotes, quotesIndex, next);
-      await notifyDepositChange(quote, next);
-    }
+    // Applied to the latest stored quote, re-applied if a webhook wrote it meanwhile.
+    const applyAll = (current) => {
+      let next = current;
+      for (const p of payments) next = applyDepositPayment(next, p) || next;
+      return next;
+    };
+    const saved = await updateDepositQuote(quotes, quotesIndex, quoteId, applyAll);
+    const next = saved.value || quote;
+    if (saved.changed) await notifyDepositChange(saved.previous, next);
 
     const best = payments.reduce((acc, p) => Math.max(acc, RANK[paymentOutcome(p)] || 0), 0);
     return json(200, {

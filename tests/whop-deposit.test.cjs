@@ -18,19 +18,39 @@ const ENV = {
 };
 
 // Loads a function with mocked Blobs and a mocked Whop API (fetch). Local `./_…` helpers run for real.
+// The checkouts create-deposit-checkout stores for the default quote ($1,000 total, 40% = $400 deposit).
+const STORED_CHECKOUTS = {
+  card: { id: "ch_card", url: "https://sandbox.whop.com/checkout/ch_card/", variantId: "plan_card", depositCents: 40000, feeCents: 1109, totalCents: 41109, environment: "sandbox", accountId: "biz_test123" },
+  ach: { id: "ch_ach", url: "https://sandbox.whop.com/checkout/ch_ach/", variantId: "plan_ach", depositCents: 40000, feeCents: 500, totalCents: 40500, environment: "sandbox", accountId: "biz_test123" },
+};
+
 function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   const stores = new Map();
   const calls = [];
   const logs = [];
+  // hooks.afterRead(storeName, key, rows): runs after every etag read, so a test can write in between (a race).
+  const hooks = {};
+  let version = 0;
+  const etags = new Map();
   function getStore(nameOrOpts) {
     const name = typeof nameOrOpts === "string" ? nameOrOpts : nameOrOpts.name;
     if (!stores.has(name)) stores.set(name, new Map());
     const rows = stores.get(name);
+    const etagOf = (id) => etags.get(`${name}/${id}`) || `"init-${name}-${id}-${JSON.stringify(rows.get(id)).length}"`;
     return {
       get: async (id) => (rows.has(id) ? JSON.parse(JSON.stringify(rows.get(id))) : null),
+      getWithMetadata: async (id) => {
+        if (!rows.has(id)) return null;
+        const out = { data: JSON.parse(JSON.stringify(rows.get(id))), etag: etagOf(id), metadata: {} };
+        if (hooks.afterRead) await hooks.afterRead(name, id, rows, (key, value) => { rows.set(key, value); etags.set(`${name}/${key}`, `"v${++version}"`); });
+        return out;
+      },
       setJSON: async (id, value, opts) => {
-        if (opts?.onlyIfNew && rows.has(id)) return;
+        if (opts?.onlyIfNew && rows.has(id)) return { modified: false };
+        if (opts?.onlyIfMatch && (!rows.has(id) || etagOf(id) !== opts.onlyIfMatch)) return { modified: false };
         rows.set(id, JSON.parse(JSON.stringify(value)));
+        etags.set(`${name}/${id}`, `"v${++version}"`);
+        return { modified: true };
       },
     };
   }
@@ -42,6 +62,8 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
     viewToken: "secret",
     email: "customer@example.com",
     clientName: "Jane Customer",
+    // Payment-taking functions see a quote whose deposit checkouts exist (the checkout tests start without them).
+    ...(filename === "create-deposit-checkout.js" ? {} : { depositCheckouts: STORED_CHECKOUTS }),
     ...quote,
   };
   stores.set("quotes", new Map([["q1", baseQuote]]));
@@ -49,7 +71,7 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
 
   async function fetchMock(url, init = {}) {
     const u = new URL(url);
-    const call = { method: init.method, path: u.pathname.replace("/api/v1", ""), search: u.searchParams, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined };
+    const call = { method: init.method, path: u.pathname.replace("/api/v1", ""), search: u.searchParams, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined, signal: init.signal };
     calls.push(call);
     const handler = whop[`${call.method} ${call.path}`] || whop[`${call.method} ${call.path.replace(/\/[^/]+$/, "/:id")}`];
     const out = handler ? await handler(call) : { status: 404, body: { error: { message: "Not found" } } };
@@ -76,7 +98,7 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   }
   const handler = load(path.join(FN, filename)).handler;
   const quoteNow = () => stores.get("quotes").get("q1");
-  return { handler, stores, calls, logs, quoteNow };
+  return { handler, stores, calls, logs, quoteNow, hooks };
 }
 
 const post = (body) => ({ httpMethod: "POST", headers: {}, body: JSON.stringify(body) });
@@ -184,7 +206,7 @@ test("card checkout: amount + fee, card-only methods, metadata, redirect, pinned
   const q = f.quoteNow();
   assert.equal(q.depositRequired, 400);
   assert.equal(q.depositCheckoutConfigId, "ch_card");
-  assert.deepEqual(q.depositCheckouts.card, { ...q.depositCheckouts.card, id: "ch_card", variantId: "plan_card", totalCents: 41109, depositCents: 40000, feeCents: 1109 });
+  assert.deepEqual(q.depositCheckouts.card, { ...q.depositCheckouts.card, id: "ch_card", variantId: "plan_card", totalCents: 41109, depositCents: 40000, feeCents: 1109, environment: "sandbox", accountId: "biz_test123" });
   assert.equal(q.depositPaid, undefined);
 });
 
@@ -276,10 +298,14 @@ test("missing env gives a clear error naming the variables, never the key; Whop 
   }
   const bad = await fixture("create-deposit-checkout.js", { env: { ...ENV, WHOP_ENVIRONMENT: "prod" } }).handler(post({ id: "q1" }));
   assert.match(parse(bad).message, /WHOP_ENVIRONMENT/);
-  const f = fixture("create-deposit-checkout.js", { whop: { "POST /checkout_configurations": () => ({ status: 401, body: { error: { message: "Invalid API key" } } }) } });
+  const f = fixture("create-deposit-checkout.js", { whop: { "POST /checkout_configurations": () => ({ status: 401, body: { error: { message: "Invalid API key apik_test for customer@example.com" } } }) } });
   const res = await f.handler(post({ id: "q1" }));
   assert.equal(res.statusCode, 502);
-  assert.doesNotMatch(res.body, /apik_test/);
+  assert.equal(parse(res).message, "We couldn't open the payment page. Please try again.", "Whop's raw error never reaches the customer");
+  assert.doesNotMatch(res.body, /apik_test|Invalid API key/);
+  const logged = f.logs.find((l) => /create-deposit-checkout failed/.test(String(l[0])));
+  assert.equal(logged[1].status, 401);
+  assert.equal(logged[1].detail, "Invalid API key [secret] for [email]");
   assert.doesNotMatch(JSON.stringify(f.logs), /apik_test|customer@example\.com|Jane/);
   assert.equal(f.quoteNow().depositCheckouts, undefined);
 });
@@ -304,7 +330,7 @@ test("confirm with a payment id: paid marks the deposit (amount without fee, fee
 });
 
 test("confirm: pending → processing, failed → unchanged-payable, another quote's payment refused", async () => {
-  const pend = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", metadata: { ...payment().metadata, method: "ach", fee: "5.00" } }) }) } });
+  const pend = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", checkout_configuration_id: "ch_ach", total: { amount: "405.00", currency: "usd" }, metadata: { ...payment().metadata, method: "ach", fee: "5.00" } }) }) } });
   const p = parse(await pend.handler(post({ id: "q1", paymentId: "pay_abc" })));
   assert.equal(p.depositStatus, "processing");
   assert.equal(p.depositPaid, false);
@@ -316,12 +342,18 @@ test("confirm: pending → processing, failed → unchanged-payable, another quo
   assert.equal(r.depositPaid, false);
   assert.equal(r.depositStatus, "failed");
 
+  // Another quote's payment, a non-deposit payment and an unknown id all read the same (no hint the id exists).
   const other = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ metadata: { quoteId: "q2", type: "quote_deposit" } }) }) } });
-  assert.equal((await other.handler(post({ id: "q1", paymentId: "pay_abc" }))).statusCode, 400);
+  const otherRes = await other.handler(post({ id: "q1", paymentId: "pay_abc" }));
+  assert.equal(otherRes.statusCode, 404);
+  assert.deepEqual(parse(otherRes), { ok: false, error: "Payment not found" });
+  assert.doesNotMatch(otherRes.body, /another quote|q2/);
   assert.equal(other.quoteNow().depositPaid, undefined);
 
   const notDeposit = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ metadata: { quoteId: "q1" } }) }) } });
-  assert.equal((await notDeposit.handler(post({ id: "q1", paymentId: "pay_abc" }))).statusCode, 400);
+  const nd = await notDeposit.handler(post({ id: "q1", paymentId: "pay_abc" }));
+  assert.equal(nd.statusCode, 404);
+  assert.equal(nd.body, otherRes.body);
 
   assert.equal((await fixture("confirm-deposit-payment.js").handler(post({ id: "q1", paymentId: "../x" }))).statusCode, 400);
   assert.equal((await fixture("confirm-deposit-payment.js").handler(post({ id: "q1", paymentId: "pay_missing" }))).statusCode, 404);
@@ -400,7 +432,7 @@ test("webhook ignores unrelated events, non-deposit payments and unknown quotes"
 });
 
 test("webhook pending → processing → succeeded; late pending/failed never downgrade a paid deposit", async () => {
-  let current = payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", metadata: { ...payment().metadata, method: "ach", fee: "5.00" }, amount_charged: { amount: "405.00" } });
+  let current = payment({ status: "pending", substatus: "pending", paid_at: null, payment_method_type: "us_bank_account", checkout_configuration_id: "ch_ach", total: { amount: "405.00", currency: "usd" }, metadata: { ...payment().metadata, method: "ach", fee: "5.00" }, amount_charged: { amount: "405.00" } });
   const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
   await f.handler(signed(whEvent("payment.pending", current)));
   assert.equal(f.quoteNow().depositStatus, "processing");
@@ -497,6 +529,9 @@ test("invoice from an unpaid or processing quote has no deposit; an old Stripe-p
 // ---------- failed Bank ACH (fails days later, after the customer left) ----------
 const achPayment = (over = {}) => payment({
   id: "pay_ach1",
+  checkout_configuration_id: "ch_ach",
+  total: { amount: "405.00", currency: "usd" },
+  subtotal: { amount: "405.00", currency: "usd" },
   status: "pending",
   substatus: "pending",
   paid_at: null,
@@ -577,4 +612,251 @@ test("the return check also records a failed Bank ACH and alerts", async () => {
   const r = parse(await f.handler(post({ id: "q1", paymentId: "pay_ach1" })));
   assert.equal(r.depositStatus, "failed");
   assert.equal(notifications(f)[0].title, "Bank ACH deposit failed");
+});
+
+// ---------- concurrent writes (conditional write on the quote's etag) ----------
+test("race: a webhook's paid write between the return check's read and write is kept (pending never overwrites paid)", async () => {
+  const pending = payment({ status: "pending", substatus: "pending", paid_at: null });
+  const f = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: pending }) } });
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes" || raced++) return;
+    // The webhook lands now: the stored quote becomes paid after the return check read its copy.
+    write(key, { ...rows.get(key), depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_abc", depositAmount: 400 });
+  };
+  const r = parse(await f.handler(post({ id: "q1", paymentId: "pay_abc" })));
+  assert.equal(raced, 2, "the conflict made it re-read");
+  const q = f.quoteNow();
+  assert.equal(q.depositStatus, "paid");
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.depositPendingPaymentId, undefined);
+  assert.equal(r.depositPaid, true);
+});
+
+test("race: the webhook re-applies its payment on the newer quote when another write lands first", async () => {
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: payment() }) } });
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes" || raced++) return;
+    write(key, { ...rows.get(key), notes: "edited meanwhile" });
+  };
+  const res = parse(await f.handler(signed(whEvent("payment.succeeded", payment()))));
+  assert.equal(res.result, "updated");
+  const q = f.quoteNow();
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.notes, "edited meanwhile", "the other write is not lost");
+  assert.equal(f.stores.get("quotes_index").get("q1").depositPaid, true);
+});
+
+test("race: saving a new checkout link never erases a deposit paid meanwhile", async () => {
+  const f = fixture("create-deposit-checkout.js", { whop: { "POST /checkout_configurations": checkoutOk } });
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes" || raced++) return;
+    write(key, { ...rows.get(key), depositPaid: true, depositStatus: "paid" });
+  };
+  assert.equal((await f.handler(post({ id: "q1", t: "secret" }))).statusCode, 200);
+  const q = f.quoteNow();
+  assert.equal(q.depositStatus, "paid");
+  assert.equal(q.depositCheckouts.card.id, "ch_card");
+});
+
+// ---------- only a payment on the quote's own checkout, for its stored total, pays the deposit ----------
+test("a $1 payment carrying deposit metadata is not the deposit: needs review, Oscar alerted once, deposit unpaid", async () => {
+  const cheap = payment({ id: "pay_cheap", checkout_configuration_id: "ch_other", variant_id: "plan_other", amount_charged: { amount: "1.00", currency: "usd" }, total: { amount: "1.00", currency: "usd" }, subtotal: { amount: "1.00", currency: "usd" } });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: cheap }) } });
+  await f.handler(signed(whEvent("payment.succeeded", cheap)));
+  await f.handler(signed(whEvent("payment.succeeded", cheap)));
+  const q = f.quoteNow();
+  assert.notEqual(q.depositPaid, true);
+  assert.notEqual(q.depositStatus, "paid");
+  assert.equal(q.depositReviewPayments.length, 1);
+  assert.deepEqual({ ...q.depositReviewPayments[0], flaggedAt: null }, { paymentId: "pay_cheap", method: "card", code: "unknown_checkout", reason: "Not paid through this quote's deposit checkout: check it in Whop", amount: 1, paidAt: "2026-11-28T12:00:00Z", flaggedAt: null });
+  const ns = notifications(f);
+  assert.equal(ns.length, 1);
+  assert.equal(ns[0].title, "Deposit payment needs review");
+  assert.equal(ns[0].detail, "Jane Customer · EST-100 · Not paid through this quote's deposit checkout: check it in Whop · $1.00");
+
+  // Same $1 on the quote's real checkout (its price edited or a different plan amount): amount mismatch, not paid.
+  const onOurs = payment({ id: "pay_one", amount_charged: { amount: "1.00", currency: "usd" }, total: { amount: "1.00", currency: "usd" }, subtotal: { amount: "1.00", currency: "usd" } });
+  const g = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: onOurs }) } });
+  const r = parse(await g.handler(post({ id: "q1", paymentId: "pay_one" })));
+  assert.equal(r.depositPaid, false);
+  assert.equal(g.quoteNow().depositReviewPayments[0].code, "amount_mismatch");
+});
+
+test("a promo-discounted payment on the right checkout needs review (never paid)", async () => {
+  const promo = payment({ promo_code_id: "promo_abc", subtotal: { amount: "411.09", currency: "usd" }, total: { amount: "205.55", currency: "usd" }, amount_charged: { amount: "205.55", currency: "usd" } });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: promo }) } });
+  await f.handler(signed(whEvent("payment.succeeded", promo)));
+  assert.notEqual(f.quoteNow().depositPaid, true);
+  assert.equal(f.quoteNow().depositReviewPayments[0].code, "discounted");
+  assert.equal(notifications(f)[0].title, "Deposit payment needs review");
+  // A discount recorded only on the line item, without a promo code id.
+  const line = payment({ subtotal: { amount: "411.09", currency: "usd" }, line_items: [{ discount_amount: { amount: "10.00", currency: "usd" } }], total: { amount: "401.09", currency: "usd" } });
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: line }) } });
+  await g.handler(signed(whEvent("payment.succeeded", line)));
+  assert.equal(g.quoteNow().depositReviewPayments[0].code, "discounted");
+});
+
+test("the deposit matches on the plan id when Whop gives no checkout id; tax added on top still counts the base", async () => {
+  const byPlan = payment({ checkout_configuration_id: null, variant_id: "plan_card" });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: byPlan }) } });
+  await f.handler(signed(whEvent("payment.succeeded", byPlan)));
+  assert.equal(f.quoteNow().depositPaid, true);
+  assert.equal(f.quoteNow().depositAmount, 400);
+  const taxed = payment({ subtotal: { amount: "411.09", currency: "usd" }, tax_behavior: "exclusive", tax_amount: { amount: "32.89", currency: "usd" }, total: { amount: "443.98", currency: "usd" }, amount_charged: { amount: "443.98", currency: "usd" } });
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: taxed }) } });
+  await g.handler(signed(whEvent("payment.succeeded", taxed)));
+  assert.equal(g.quoteNow().depositPaid, true);
+  assert.equal(g.quoteNow().depositStripeChargeTotal, 411.09);
+});
+
+test("amounts come from the stored checkout, not the payment's metadata; a mismatched pending payment never holds the deposit", async () => {
+  const lying = payment({ metadata: { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "9999.00", fee: "0.01" } });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: lying }) } });
+  await f.handler(signed(whEvent("payment.succeeded", lying)));
+  assert.equal(f.quoteNow().depositAmount, 400);
+  assert.equal(f.quoteNow().depositProcessingFee, 11.09);
+  const pend = payment({ status: "pending", substatus: "pending", paid_at: null, total: { amount: "1.00", currency: "usd" }, subtotal: { amount: "1.00", currency: "usd" } });
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: pend }) } });
+  await g.handler(signed(whEvent("payment.pending", pend)));
+  assert.notEqual(g.quoteNow().depositStatus, "processing");
+});
+
+// ---------- refunds (payment stays `paid`; substatus refunded / auto_refunded / partially_refunded) ----------
+const refundEvent = (type, pay, shape = "legacy") =>
+  whEvent(type, shape === "legacy"
+    ? { id: "rf_1", amount: 411.09, currency: "usd", status: "succeeded", payment: { id: pay.id, metadata: pay.metadata, total: 411.09 } }
+    : { id: "rf_1", payment_id: pay.id, status: "succeeded", metadata: null });
+
+test("refund of the deposit payment un-marks the deposit and alerts Oscar (refund.created, either payload shape)", async () => {
+  for (const [substatus, shape] of [["refunded", "legacy"], ["auto_refunded", "current"]]) {
+    let current = payment();
+    const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
+    await f.handler(signed(whEvent("payment.succeeded", current)));
+    assert.equal(f.quoteNow().depositPaid, true);
+    current = payment({ substatus, refunded_at: "2026-11-29T10:00:00Z", refunded_amount: { amount: "411.09", currency: "usd" } });
+    const res = parse(await f.handler(signed(refundEvent("refund.created", current, shape))));
+    assert.equal(res.result, "updated", substatus);
+    const q = f.quoteNow();
+    assert.equal(q.depositPaid, false);
+    assert.equal(q.depositStatus, "refunded");
+    assert.equal(q.depositRefundedAt, "2026-11-29T10:00:00.000Z");
+    assert.equal(f.stores.get("quotes_index").get("q1").depositPaid, false);
+    const ns = notifications(f).filter((n) => n.title === "Deposit refunded");
+    assert.equal(ns.length, 1);
+    assert.equal(ns[0].detail, "Jane Customer · EST-100 · Refunded in Whop: the deposit is unpaid again · $411.09");
+    // refund.updated / a re-sent payment.succeeded for the refunded payment: nothing changes, no second alert.
+    await f.handler(signed(refundEvent("refund.updated", current, shape)));
+    await f.handler(signed(whEvent("payment.succeeded", current)));
+    assert.equal(f.quoteNow().depositPaid, false);
+    assert.equal(notifications(f).filter((n) => n.title === "Deposit refunded").length, 1);
+  }
+});
+
+test("status paid + substatus refunded never counts as paid; the customer can pay again", async () => {
+  const refunded = payment({ substatus: "refunded" });
+  const f = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: refunded }) } });
+  const r = parse(await f.handler(post({ id: "q1", paymentId: "pay_abc" })));
+  assert.equal(r.depositPaid, false);
+  assert.notEqual(f.quoteNow().depositPaid, true);
+  const c = fixture("create-deposit-checkout.js", { quote: { ...f.quoteNow(), depositStatus: "refunded", depositPaid: false }, whop: { "POST /checkout_configurations": checkoutOk } });
+  assert.equal((await c.handler(post({ id: "q1", t: "secret" }))).statusCode, 200);
+});
+
+test("partially refunded: the deposit stays paid and is flagged for review once; a new partly refunded payment isn't counted", async () => {
+  let current = payment();
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
+  await f.handler(signed(whEvent("payment.succeeded", current)));
+  current = payment({ substatus: "partially_refunded", refunded_amount: { amount: "50.00", currency: "usd" } });
+  await f.handler(signed(refundEvent("refund.created", current)));
+  await f.handler(signed(refundEvent("refund.updated", current)));
+  const q = f.quoteNow();
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.depositReviewPayments.length, 1);
+  assert.equal(q.depositReviewPayments[0].code, "partially_refunded");
+  const ns = notifications(f).filter((n) => n.title === "Deposit payment needs review");
+  assert.equal(ns.length, 1);
+  assert.match(ns[0].detail, /Partly refunded in Whop/);
+  // refunded_amount alone (no substatus) is read the same way.
+  const g = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: payment({ refunded_amount: { amount: "10.00", currency: "usd" } }) }) } });
+  await g.handler(signed(whEvent("payment.succeeded", payment())));
+  assert.notEqual(g.quoteNow().depositPaid, true);
+  assert.equal(g.quoteNow().depositReviewPayments[0].code, "partially_refunded");
+});
+
+test("refunding the flagged second payment marks it refunded; refund events for other payments are ignored", async () => {
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": (c) => {
+    const id = c.path.split("/").pop();
+    return { body: id === "pay_2r" ? payment({ id: "pay_2", substatus: "refunded" }) : payment({ id }) };
+  } } });
+  await f.handler(signed(whEvent("payment.succeeded", payment({ id: "pay_1" }))));
+  await f.handler(signed(whEvent("payment.succeeded", payment({ id: "pay_2" }))));
+  // Whop now reads pay_2 as refunded (the mock serves it under pay_2r to switch state).
+  f.calls.length = 0;
+  const ev = refundEvent("refund.created", { id: "pay_2r", metadata: payment().metadata });
+  await f.handler(signed(ev));
+  const q = f.quoteNow();
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.depositWhopPaymentId, "pay_1");
+  assert.ok(q.depositExtraPayments[0].refundedAt);
+  assert.equal(notifications(f).filter((n) => n.title === "Deposit refunded").length, 0);
+
+  const other = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: payment({ metadata: { type: "other" } }) }) } });
+  assert.equal(parse(await other.handler(signed(refundEvent("refund.created", payment(), "current")))).ignored, true);
+  assert.equal(parse(await other.handler(signed(refundEvent("refund.created", payment({ metadata: { type: "other" } }))))).ignored, true);
+});
+
+test("a refund event whose payment can't be read is left for Whop to retry (not marked handled)", async () => {
+  let up = false;
+  const f = fixture("whop-webhook.js", { quote: { depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_abc" }, whop: { "GET /payments/:id": () => (up ? { body: payment({ substatus: "refunded" }) } : { status: 503, body: {} }) } });
+  const req = signed(refundEvent("refund.created", payment()), { id: "msg_refund" });
+  assert.equal((await f.handler(req)).statusCode, 503);
+  assert.equal(f.quoteNow().depositPaid, true);
+  up = true;
+  assert.equal(parse(await f.handler(req)).result, "updated");
+  assert.equal(f.quoteNow().depositStatus, "refunded");
+});
+
+test("a stored checkout is reused only in the same Whop environment and account (a sandbox link never reaches production)", async () => {
+  const sandboxLink = { ...STORED_CHECKOUTS.card };
+  const prodEnv = { ...ENV, WHOP_ENVIRONMENT: "production", WHOP_ACCOUNT_ID: "biz_live999" };
+  const prod = fixture("create-deposit-checkout.js", { env: prodEnv, quote: { depositCheckouts: { card: sandboxLink } }, whop: { "POST /checkout_configurations": (call) => ({ body: { id: "ch_live", purchase_url: "https://whop.com/checkout/ch_live/", variant: { id: "plan_live" } } }) } });
+  const r = parse(await prod.handler(post({ id: "q1", t: "secret" })));
+  assert.equal(r.url, "https://whop.com/checkout/ch_live/");
+  assert.equal(r.reused, undefined);
+  assert.equal(prod.calls.length, 1);
+  assert.equal(prod.calls[0].body.account_id, "biz_live999");
+  assert.deepEqual([prod.quoteNow().depositCheckouts.card.environment, prod.quoteNow().depositCheckouts.card.accountId], ["production", "biz_live999"]);
+  // Same environment, other account: new checkout too. Old links without environment/account: new checkout.
+  const otherAcct = fixture("create-deposit-checkout.js", { env: { ...ENV, WHOP_ACCOUNT_ID: "biz_other" }, quote: { depositCheckouts: { card: sandboxLink } }, whop: { "POST /checkout_configurations": checkoutOk } });
+  await otherAcct.handler(post({ id: "q1" }));
+  assert.equal(otherAcct.calls.length, 1);
+  const legacy = { ...sandboxLink };
+  delete legacy.environment;
+  delete legacy.accountId;
+  const old = fixture("create-deposit-checkout.js", { quote: { depositCheckouts: { card: legacy } }, whop: { "POST /checkout_configurations": checkoutOk } });
+  await old.handler(post({ id: "q1" }));
+  assert.equal(old.calls.length, 1);
+  // Same environment and account: reused, no Whop call.
+  const same = fixture("create-deposit-checkout.js", { quote: { depositCheckouts: { card: sandboxLink } }, whop: { "POST /checkout_configurations": checkoutOk } });
+  assert.equal(parse(await same.handler(post({ id: "q1" }))).reused, true);
+  assert.equal(same.calls.length, 0);
+});
+
+test("webhook: a slow Whop read gives up after 3 s and the handler still answers well inside Whop's 5 s", async () => {
+  const hang = (call) => new Promise((resolve, reject) => {
+    call.signal.addEventListener("abort", () => { const e = new Error("aborted"); e.name = "AbortError"; reject(e); });
+  });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": hang } });
+  const started = Date.now();
+  const res = await f.handler(signed(whEvent("payment.succeeded", payment())));
+  const took = Date.now() - started;
+  assert.equal(res.statusCode, 200);
+  assert.ok(took >= 2900 && took < 4000, `took ${took} ms`);
+  assert.equal(f.quoteNow().depositPaid, true, "falls back to the signed event's copy");
+  const { WEBHOOK_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS } = require("../netlify/functions/_whop");
+  assert.equal(WEBHOOK_REQUEST_TIMEOUT_MS, 3000);
+  assert.equal(REQUEST_TIMEOUT_MS, 10000);
 });

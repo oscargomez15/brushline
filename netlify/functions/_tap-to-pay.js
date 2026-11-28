@@ -8,9 +8,10 @@
 
 const crypto = require("node:crypto");
 const { getStore } = require("@netlify/blobs");
-const { moneyCents, getPayment } = require("./_whop");
+const { getPayment, planIdOf, chargedUsdCents, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
+const { updateWithEtag, strongStore } = require("./_blob-update");
 const { recordNotification } = require("./_crm-notifications");
-const { paymentOutcome, applyDepositPayment, saveDepositQuote, DEPOSIT_TYPE } = require("./_quote-deposit");
+const { paymentOutcome, applyDepositPayment, updateDepositQuote, notifyDepositChange, DEPOSIT_TYPE } = require("./_quote-deposit");
 const { invoiceBalanceCents, withPayment, updateInvoiceIndex } = require("./_invoice-payments");
 const { sendPaymentReceipt } = require("./_invoice-receipt");
 
@@ -59,14 +60,6 @@ function buildTapUrl(purchaseUrl, planId, metadata) {
   return `${origin}/checkout/${encodeURIComponent(planId)}?${params.join("&")}`;
 }
 
-// The plan (variant) id of a checkout configuration or a payment, in any shape Whop has used.
-function planIdOf(obj) {
-  const direct = obj?.variant_id || obj?.variant?.id || obj?.plan_id || obj?.plan?.id;
-  if (direct) return String(direct);
-  const m = /\/checkout\/(plan_[A-Za-z0-9]+)/.exec(String(obj?.purchase_url || ""));
-  return m ? m[1] : null;
-}
-
 // True for a payment taken in person; a browser payment of the link is an online card payment.
 function isInPerson(payment) {
   const surface = payment?.checkout_surface;
@@ -74,13 +67,6 @@ function isInPerson(payment) {
   if (surface) return false;
   // No surface recorded: only Tap to Pay sales carry the link's metadata (Whop docs).
   return TAP_TYPE_SET.has(payment?.metadata?.type);
-}
-
-// What the customer paid in USD cents (Whop's amount_charged = total + buyer fees).
-function chargedUsdCents(payment) {
-  const charged = payment?.amount_charged;
-  const inUsd = !charged || typeof charged !== "object" || !charged.currency || charged.currency === "usd";
-  return (inUsd ? moneyCents(charged) : null) ?? moneyCents(payment?.usd_total) ?? moneyCents(payment?.total);
 }
 
 const money = (cents) => `$${(cents / 100).toFixed(2)}`;
@@ -115,21 +101,6 @@ function withLinkPayment(link, entry, nowIso) {
   return { ...link, payments: [...payments, { ...entry, at: nowIso }], updatedAt: nowIso };
 }
 
-// Reads a JSON blob with its etag and writes it back only if nobody changed it meanwhile (Oscar recording a payment by
-// hand, another webhook). `change(current)` returns the new value, or null to leave it alone.
-async function updateWithEtag(store, key, change, attempts = 4) {
-  for (let i = 0; i < attempts; i += 1) {
-    const found = typeof store.getWithMetadata === "function" ? await store.getWithMetadata(key, { type: "json" }) : null;
-    const current = found ? found.data : await store.get(key, { type: "json" });
-    const next = await change(current);
-    if (!next) return { value: current, changed: false };
-    const opts = found?.etag ? { onlyIfMatch: found.etag } : current ? undefined : { onlyIfNew: true };
-    const res = await store.setJSON(key, next.value, opts);
-    if (!res || res.modified !== false) return { value: next.value, changed: true, extra: next.extra };
-  }
-  throw new Error("Could not save: the record kept changing");
-}
-
 /**
  * Handles a payment webhook for a Tap to Pay link. Returns null when the payment has nothing to do with Tap to Pay
  * (so the webhook ignores it), otherwise a short result: recorded | flagged | not_paid | unchanged | unmatched.
@@ -145,7 +116,7 @@ async function handleTapPayment(data, { whop, siteID, token, nowIso = new Date()
   let payment = data;
   if (data?.id) {
     try {
-      payment = await getPayment(whop, String(data.id));
+      payment = await getPayment(whop, String(data.id), undefined, { timeoutMs: WEBHOOK_REQUEST_TIMEOUT_MS });
     } catch (err) {
       log.warn("whop-webhook: tap payment re-read failed, using event data", { status: err?.status || 0 });
     }
@@ -264,25 +235,23 @@ async function recordOnInvoice(link, payment, { inPerson, siteID, token, nowIso,
 }
 
 async function recordOnQuote(link, payment, { inPerson, siteID, token, nowIso }) {
-  const quotes = getStore("quotes", { siteID, token });
-  const quotesIndex = getStore("quotes_index", { siteID, token });
-  const quote = await quotes.get(link.docId, { type: "json" });
-  if (!quote) return "quote_missing";
-  // The deposit logic reads the amounts from the server's link record, never from the link's editable metadata.
+  const quotes = strongStore("quotes", siteID, token);
+  const quotesIndex = strongStore("quotes_index", siteID, token);
+  // The deposit amounts come from the server's link record (already matched on plan and amount), never from the
+  // link's editable metadata.
   const asDeposit = {
     ...payment,
-    metadata: {
-      type: DEPOSIT_TYPE,
-      quoteId: link.docId,
-      method: inPerson ? "tap" : "card",
-      deposit: (link.amountCents / 100).toFixed(2),
-      fee: (link.feeCents / 100).toFixed(2),
-    },
+    metadata: { type: DEPOSIT_TYPE, quoteId: link.docId, method: inPerson ? "tap" : "card" },
   };
-  const next = applyDepositPayment(quote, asDeposit, nowIso);
-  if (!next) return "recorded"; // already this quote's deposit payment
-  await saveDepositQuote(quotes, quotesIndex, next);
-  const extra = (next.depositExtraPayments || []).length > (quote.depositExtraPayments || []).length;
+  const verified = { variantId: link.planId || null, depositCents: link.amountCents, feeCents: link.feeCents, totalCents: link.totalCents };
+  // Conditional write on the latest quote (a concurrent online payment or return check is never overwritten).
+  const saved = await updateDepositQuote(quotes, quotesIndex, link.docId, (current) =>
+    applyDepositPayment(current, asDeposit, nowIso, { verified })
+  );
+  if (!saved.previous) return "quote_missing";
+  if (!saved.changed) return "recorded"; // already this quote's deposit payment
+  await notifyDepositChange(saved.previous, saved.value);
+  const extra = (saved.value.depositExtraPayments || []).length > (saved.previous.depositExtraPayments || []).length;
   return extra ? "deposit_already_paid" : "recorded";
 }
 
