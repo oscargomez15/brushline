@@ -1,4 +1,4 @@
-const { getStore } = require("@netlify/blobs");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 const { getQuoteNumber } = require("./_quote-number");
 const { whopConfig, createCheckoutConfiguration } = require("./_whop");
 const { DEPOSIT_TYPE, isDepositPaid } = require("./_quote-deposit");
@@ -67,7 +67,7 @@ exports.handler = async (event) => {
       return json(400, { error: "Invalid payment method" });
     }
 
-    const quotes = getStore("quotes", { siteID, token });
+    const quotes = strongStore("quotes", siteID, token);
     const quote = await quotes.get(quoteId, { type: "json" });
 
     if (!quote) {
@@ -163,26 +163,30 @@ exports.handler = async (event) => {
     }
 
     const now = new Date().toISOString();
-    // Re-read so a webhook that landed meanwhile isn't overwritten.
-    const latest = (await quotes.get(quoteId, { type: "json" })) || quote;
-    await quotes.setJSON(quoteId, {
-      ...latest,
-      depositPercent,
-      depositRequired: charge.deposit,
-      depositCheckoutConfigId: config.id,
-      depositCheckouts: {
-        ...(latest.depositCheckouts || {}),
-        [method]: {
-          id: config.id,
-          url: purchaseUrl,
-          variantId: config.variant?.id || config.plan?.id || null,
-          depositCents: charge.depositCents,
-          feeCents: charge.feeCents,
-          totalCents: charge.totalCents,
-          createdAt: now,
+    // Conditional write on the latest quote, so a webhook that lands meanwhile isn't overwritten.
+    await updateWithEtag(quotes, quoteId, (current) => {
+      if (!current) return null;
+      return {
+        value: {
+          ...current,
+          depositPercent,
+          depositRequired: charge.deposit,
+          depositCheckoutConfigId: config.id,
+          depositCheckouts: {
+            ...(current.depositCheckouts || {}),
+            [method]: {
+              id: config.id,
+              url: purchaseUrl,
+              variantId: config.variant?.id || config.plan?.id || null,
+              depositCents: charge.depositCents,
+              feeCents: charge.feeCents,
+              totalCents: charge.totalCents,
+              createdAt: now,
+            },
+          },
+          updatedAt: now,
         },
-      },
-      updatedAt: now,
+      };
     });
 
     return json(200, {

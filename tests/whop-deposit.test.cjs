@@ -22,15 +22,29 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   const stores = new Map();
   const calls = [];
   const logs = [];
+  // hooks.afterRead(storeName, key, rows): runs after every etag read, so a test can write in between (a race).
+  const hooks = {};
+  let version = 0;
+  const etags = new Map();
   function getStore(nameOrOpts) {
     const name = typeof nameOrOpts === "string" ? nameOrOpts : nameOrOpts.name;
     if (!stores.has(name)) stores.set(name, new Map());
     const rows = stores.get(name);
+    const etagOf = (id) => etags.get(`${name}/${id}`) || `"init-${name}-${id}-${JSON.stringify(rows.get(id)).length}"`;
     return {
       get: async (id) => (rows.has(id) ? JSON.parse(JSON.stringify(rows.get(id))) : null),
+      getWithMetadata: async (id) => {
+        if (!rows.has(id)) return null;
+        const out = { data: JSON.parse(JSON.stringify(rows.get(id))), etag: etagOf(id), metadata: {} };
+        if (hooks.afterRead) await hooks.afterRead(name, id, rows, (key, value) => { rows.set(key, value); etags.set(`${name}/${key}`, `"v${++version}"`); });
+        return out;
+      },
       setJSON: async (id, value, opts) => {
-        if (opts?.onlyIfNew && rows.has(id)) return;
+        if (opts?.onlyIfNew && rows.has(id)) return { modified: false };
+        if (opts?.onlyIfMatch && (!rows.has(id) || etagOf(id) !== opts.onlyIfMatch)) return { modified: false };
         rows.set(id, JSON.parse(JSON.stringify(value)));
+        etags.set(`${name}/${id}`, `"v${++version}"`);
+        return { modified: true };
       },
     };
   }
@@ -76,7 +90,7 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   }
   const handler = load(path.join(FN, filename)).handler;
   const quoteNow = () => stores.get("quotes").get("q1");
-  return { handler, stores, calls, logs, quoteNow };
+  return { handler, stores, calls, logs, quoteNow, hooks };
 }
 
 const post = (body) => ({ httpMethod: "POST", headers: {}, body: JSON.stringify(body) });
@@ -577,4 +591,51 @@ test("the return check also records a failed Bank ACH and alerts", async () => {
   const r = parse(await f.handler(post({ id: "q1", paymentId: "pay_ach1" })));
   assert.equal(r.depositStatus, "failed");
   assert.equal(notifications(f)[0].title, "Bank ACH deposit failed");
+});
+
+// ---------- concurrent writes (conditional write on the quote's etag) ----------
+test("race: a webhook's paid write between the return check's read and write is kept (pending never overwrites paid)", async () => {
+  const pending = payment({ status: "pending", substatus: "pending", paid_at: null });
+  const f = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: pending }) } });
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes" || raced++) return;
+    // The webhook lands now: the stored quote becomes paid after the return check read its copy.
+    write(key, { ...rows.get(key), depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_abc", depositAmount: 400 });
+  };
+  const r = parse(await f.handler(post({ id: "q1", paymentId: "pay_abc" })));
+  assert.equal(raced, 2, "the conflict made it re-read");
+  const q = f.quoteNow();
+  assert.equal(q.depositStatus, "paid");
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.depositPendingPaymentId, undefined);
+  assert.equal(r.depositPaid, true);
+});
+
+test("race: the webhook re-applies its payment on the newer quote when another write lands first", async () => {
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: payment() }) } });
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes" || raced++) return;
+    write(key, { ...rows.get(key), notes: "edited meanwhile" });
+  };
+  const res = parse(await f.handler(signed(whEvent("payment.succeeded", payment()))));
+  assert.equal(res.result, "updated");
+  const q = f.quoteNow();
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.notes, "edited meanwhile", "the other write is not lost");
+  assert.equal(f.stores.get("quotes_index").get("q1").depositPaid, true);
+});
+
+test("race: saving a new checkout link never erases a deposit paid meanwhile", async () => {
+  const f = fixture("create-deposit-checkout.js", { whop: { "POST /checkout_configurations": checkoutOk } });
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes" || raced++) return;
+    write(key, { ...rows.get(key), depositPaid: true, depositStatus: "paid" });
+  };
+  assert.equal((await f.handler(post({ id: "q1", t: "secret" }))).statusCode, 200);
+  const q = f.quoteNow();
+  assert.equal(q.depositStatus, "paid");
+  assert.equal(q.depositCheckouts.card.id, "ch_card");
 });

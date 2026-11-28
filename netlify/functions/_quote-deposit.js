@@ -2,6 +2,7 @@
 // Whop is the source of truth: every change here comes from a payment read from Whop's API or a verified webhook.
 const { moneyCents } = require("./_whop");
 const { recordNotification } = require("./_crm-notifications");
+const { updateWithEtag } = require("./_blob-update");
 
 const DEPOSIT_TYPE = "quote_deposit";
 
@@ -178,19 +179,35 @@ async function notifyDepositChange(prev, next) {
   return true;
 }
 
-// Saves the quote and mirrors the deposit fields onto its list row (as the Stripe webhook did).
-async function saveDepositQuote(quotes, quotesIndex, quote) {
-  await quotes.setJSON(quote.id, quote);
+// Mirrors the deposit fields onto the quote's list row (as the Stripe webhook did), with the same conditional write.
+async function mirrorDepositIndex(quotesIndex, quote) {
   if (!quotesIndex) return;
-  const idx = await quotesIndex.get(quote.id, { type: "json" });
-  if (idx) {
-    await quotesIndex.setJSON(quote.id, {
-      ...idx,
+  await updateWithEtag(quotesIndex, quote.id, (idx) => {
+    if (!idx) return null;
+    const row = {
       depositPaid: quote.depositPaid === true,
       depositPaidAt: quote.depositPaidAt || null,
       depositStatus: quote.depositStatus || null,
-    });
-  }
+    };
+    if (Object.keys(row).every((k) => idx[k] === row[k])) return null;
+    return { value: { ...idx, ...row } };
+  });
+}
+
+/**
+ * Changes a quote's deposit without losing a concurrent write: reads the quote with its etag, applies `change(quote)`
+ * (returns the new quote, or null for no change) and writes only if the quote is unchanged since the read; otherwise
+ * re-reads and re-applies `change` to the newer quote (a webhook's "paid" is never overwritten by an older copy).
+ * Resolves `{ value, changed, previous }` (`previous` = the quote the change was applied to).
+ */
+async function updateDepositQuote(quotes, quotesIndex, quoteId, change) {
+  const res = await updateWithEtag(quotes, quoteId, (current) => {
+    if (!current) return null;
+    const next = change(current);
+    return next && next !== current ? { value: next } : null;
+  });
+  if (res.changed) await mirrorDepositIndex(quotesIndex, res.value);
+  return res;
 }
 
 // What the public quote page needs to know about the deposit (no ids, no customer data).
@@ -211,6 +228,7 @@ module.exports = {
   paymentOutcome,
   foreignReason,
   applyDepositPayment,
-  saveDepositQuote,
+  updateDepositQuote,
+  mirrorDepositIndex,
   depositView,
 };

@@ -1,7 +1,8 @@
 const { getStore } = require("@netlify/blobs");
+const { strongStore } = require("./_blob-update");
 const { unwrapWebhook } = require("@whop/sdk/helpers");
 const { whopConfig, getPayment } = require("./_whop");
-const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, saveDepositQuote, notifyDepositChange } = require("./_quote-deposit");
+const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, updateDepositQuote, notifyDepositChange } = require("./_quote-deposit");
 
 function json(statusCode, body) {
   return {
@@ -71,8 +72,8 @@ exports.handler = async (event) => {
       return json(200, { ok: true, duplicate: true });
     }
 
-    const quotes = getStore("quotes", { siteID, token });
-    const quotesIndex = getStore("quotes_index", { siteID, token });
+    const quotes = strongStore("quotes", siteID, token);
+    const quotesIndex = strongStore("quotes_index", siteID, token);
     const quoteId = String(data.metadata?.quoteId || "");
     const quote = quoteId ? await quotes.get(quoteId, { type: "json" }) : null;
 
@@ -91,12 +92,14 @@ exports.handler = async (event) => {
         }
       }
       if (!foreignReason(quote, payment)) {
-        const next = applyDepositPayment(quote, payment);
-        if (next) {
-          await saveDepositQuote(quotes, quotesIndex, next);
-          await notifyDepositChange(quote, next);
+        // Applied to the latest stored quote; re-applied if another write landed meanwhile.
+        const saved = await updateDepositQuote(quotes, quotesIndex, quoteId, (current) => applyDepositPayment(current, payment));
+        if (saved.changed) {
+          const prev = saved.previous;
+          const next = saved.value;
+          await notifyDepositChange(prev, next);
           result = "updated";
-          const extra = (next.depositExtraPayments || []).length > (quote.depositExtraPayments || []).length;
+          const extra = (next.depositExtraPayments || []).length > (prev.depositExtraPayments || []).length;
           if (extra) {
             console.warn("whop-webhook: second deposit payment on an already-paid quote; refund it in Whop", {
               quoteId,
