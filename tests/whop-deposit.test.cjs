@@ -175,7 +175,7 @@ test("card checkout: amount + fee, card-only methods, metadata, redirect, pinned
   const { body, headers } = f.calls[0];
   assert.equal(headers.Authorization, "Bearer apik_test");
   assert.equal(headers["Api-Version-Date"], "2026-11-25");
-  assert.match(headers["Idempotency-Key"], /^quote-deposit:q1:card:41109:40000$/);
+  assert.match(headers["Idempotency-Key"], /^quote-deposit:q1:card:41109:40000:[0-9a-f]{16}$/);
   assert.equal(body.account_id, "biz_test123");
   assert.deepEqual(body.variant, { billing_type: "one_time", initial_price: 411.09, currency: "usd", title: "Deposit EST-100", description: "Quote EST-100 deposit $400.00 + Card processing fee $11.09", visibility: "hidden" });
   assert.deepEqual(body.metadata, { quoteId: "q1", type: "quote_deposit", method: "card", deposit: "400.00", fee: "11.09" });
@@ -203,6 +203,23 @@ test("plan title stays within Whop's 30-character limit for real quote numbers; 
   assert.equal(WHOP_TITLE_MAX, 30);
   assert.equal(whopTitle("Deposit " + "X".repeat(40)).length, 30);
   assert.equal(whopTitle("  Deposit   EST-1  "), "Deposit EST-1");
+});
+
+test("Idempotency-Key: same request → same key; changed request → different key", async () => {
+  const keyOf = async (quote) => {
+    const f = fixture("create-deposit-checkout.js", { quote, whop: { "POST /checkout_configurations": checkoutOk } });
+    await f.handler(post({ id: "q1", t: "secret" }));
+    return f.calls[0].headers["Idempotency-Key"];
+  };
+  const a = await keyOf({});
+  assert.equal(await keyOf({}), a, "a retry of the same request keeps its key");
+  assert.notEqual(await keyOf({ quoteNumber: "EST-112826-6722" }), a, "new wording in the body gets a new key");
+  const { idempotencyKeyFor } = require("../netlify/functions/_whop");
+  const body = { a: 1 };
+  assert.equal(idempotencyKeyFor("k", "POST", "/x", body), idempotencyKeyFor("k", "post", "/x", { a: 1 }));
+  assert.notEqual(idempotencyKeyFor("k", "POST", "/x", body), idempotencyKeyFor("k", "POST", "/x", { a: 2 }));
+  assert.notEqual(idempotencyKeyFor("k", "POST", "/x", body), idempotencyKeyFor("k", "POST", "/y", body));
+  assert.match(idempotencyKeyFor("quote-deposit:q1:card:41109:40000", "POST", "/x", body), /^quote-deposit:q1:card:41109:40000:[0-9a-f]{16}$/);
 });
 
 test("ACH checkout: 1.5% capped at $5, ACH-only methods", async () => {

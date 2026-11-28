@@ -1,6 +1,8 @@
 // Minimal Whop REST client for quote deposits (docs.whop.com, API version pinned below).
 // Env: WHOP_API_KEY (Account API key), WHOP_ACCOUNT_ID (biz_…), WHOP_ENVIRONMENT (sandbox | production).
 
+const crypto = require("node:crypto");
+
 const WHOP_API_VERSION = "2026-11-25";
 const WHOP_BASES = {
   sandbox: "https://sandbox-api.whop.com/api/v1",
@@ -39,6 +41,15 @@ function whopConfig(env = process.env) {
   };
 }
 
+// Whop keeps an Idempotency-Key for 24 hours and answers a reused key with a different request with a 400
+// (idempotency_key_mismatch); it also replays a failed request's 4xx for the same key (docs.whop.com/developer/api/idempotency).
+// A short hash of the request is added to the caller's key, so a retry of the same request is still deduplicated but a
+// changed request (new wording, methods, amount) is a new operation instead of being stuck behind the old key.
+function idempotencyKeyFor(key, method, path, body) {
+  const request = JSON.stringify([String(method).toUpperCase(), path, WHOP_API_VERSION, body === undefined ? null : body]);
+  return `${key}:${crypto.createHash("sha256").update(request).digest("hex").slice(0, 16)}`;
+}
+
 async function whopRequest(cfg, method, path, { body, idempotencyKey, fetchImpl } = {}) {
   const doFetch = fetchImpl || fetch;
   const headers = {
@@ -47,7 +58,7 @@ async function whopRequest(cfg, method, path, { body, idempotencyKey, fetchImpl 
     Accept: "application/json",
   };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKeyFor(idempotencyKey, method, path, body);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -119,6 +130,7 @@ module.exports = {
   WhopError,
   whopConfig,
   whopRequest,
+  idempotencyKeyFor,
   moneyCents,
   WHOP_TITLE_MAX,
   whopTitle,
