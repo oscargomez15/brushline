@@ -968,3 +968,81 @@ test("webhook: a slow receipt email doesn't hold the reply (tap recorded, answer
   assert.ok(w.logs.some((l) => /tap receipt not sent/.test(String(l[0])) && /took too long/.test(JSON.stringify(l[1]))));
   await new Promise((r) => setTimeout(r, 3100)); // let the slow send finish before the next test
 });
+
+// ======================= refunds of Tap to Pay payments =======================
+// refund.created / refund.updated, in the legacy shape (payment with metadata) or the current one (payment_id only).
+const refundOf = (p, shape = "legacy") => (shape === "legacy"
+  ? { id: "rf_" + p.id, amount: 1, currency: "usd", status: "succeeded", payment: { id: p.id, metadata: p.metadata || {}, plan: { id: p.variant_id } } }
+  : { id: "rf_" + p.id, payment_id: p.id, status: "succeeded", metadata: null });
+const refunded = (w, p, over) => {
+  const r = { ...p, ...over };
+  w.payments.set(p.id, r);
+  return r;
+};
+
+test("invoice tap refunded: payment row stays, Oscar alerted once with invoice number + amount (either payload shape)", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const p = paymentFor(w, link);
+  assert.equal(parse(await deliver(w, "payment.succeeded", p)).result, "recorded");
+  refunded(w, p, { substatus: "refunded", refunded_amount: usd(10309), refunded_at: "2026-11-29T09:00:00Z" });
+  assert.equal(parse(await deliver(w, "refund.created", refundOf(p))).result, "refund_invoice");
+  assert.equal(parse(await deliver(w, "refund.updated", refundOf(p, "current"))).result, "refund_invoice");
+  const inv = w.row("invoices", "inv1");
+  assert.equal(inv.payments.length, 1, "invoices are manual: the row stays");
+  assert.equal(inv.balanceDue, 900);
+  const alerts = w.notifications().filter((n) => n.title === "Tap to Pay payment refunded — update the invoice");
+  assert.equal(alerts.length, 1, "idempotent");
+  assert.equal(alerts[0].detail, "Jane Customer · INV-1001 · Refunded in Whop $103.09 · recorded $100.00");
+  assert.equal(alerts[0].href, "/crm/invoices/edit/inv1");
+  assert.equal(alerts[0].type, "payment");
+  const entry = w.row("whop_tap_links", `link/${link.id}`).payments.find((x) => x.paymentId === p.id);
+  assert.deepEqual([entry.refund, entry.refundedCents], ["refunded", 10309]);
+});
+
+test("browser payment of a tap link refunded (no metadata), partial then full: one alert each", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const p = paymentFor(w, link, {}, { tap: false });
+  assert.equal(parse(await deliver(w, "payment.succeeded", p)).result, "recorded");
+  refunded(w, p, { substatus: "partially_refunded", refunded_amount: usd(5000) });
+  assert.equal(parse(await deliver(w, "refund.created", refundOf(p, "current"))).result, "refund_invoice");
+  refunded(w, p, { substatus: "refunded", refunded_amount: usd(10309) });
+  assert.equal(parse(await deliver(w, "refund.created", refundOf(p))).result, "refund_invoice");
+  const details = w.notifications().filter((n) => /Tap to Pay payment refunded/.test(n.title)).map((n) => n.detail).sort();
+  assert.deepEqual(details, ["Jane Customer · INV-1001 · Partly refunded in Whop $50.00 · recorded $100.00", "Jane Customer · INV-1001 · Refunded in Whop $103.09 · recorded $100.00"]);
+});
+
+test("deposit tap refunded: the deposit is un-marked like an online deposit, Oscar alerted once", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "quote", id: "q1" });
+  const p = paymentFor(w, link);
+  assert.equal(parse(await deliver(w, "payment.succeeded", p)).result, "recorded");
+  assert.equal(w.row("quotes", "q1").depositPaid, true);
+  refunded(w, p, { substatus: "refunded", refunded_amount: usd(link.totalCents) });
+  assert.equal(parse(await deliver(w, "refund.created", refundOf(p))).result, "refund_deposit");
+  await deliver(w, "refund.updated", refundOf(p));
+  const q = w.row("quotes", "q1");
+  assert.equal(q.depositPaid, false);
+  assert.equal(q.depositStatus, "refunded");
+  assert.equal(q.depositRefunds[0].method, "tap");
+  assert.equal(w.row("quotes_index", "q1").depositStatus, "refunded");
+  assert.equal(w.notifications().filter((n) => n.title === "Deposit refunded").length, 1);
+});
+
+test("refund of a flagged tap is only noted; refunds of payments on no link are ignored", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const wrong = paymentFor(w, link, { amount_charged: usd(500), total: usd(500) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", wrong)).result, "flagged");
+  const before = w.notifications().length;
+  refunded(w, wrong, { substatus: "refunded", refunded_amount: usd(500) });
+  assert.equal(parse(await deliver(w, "refund.created", refundOf(wrong))).result, "refund_noted");
+  assert.equal(w.notifications().length, before);
+  assert.equal(w.row("invoices", "inv1").payments.length, 0);
+  const stranger = { id: "pay_stranger", status: "paid", substatus: "refunded", variant_id: "plan_nobody", metadata: {} };
+  w.payments.set(stranger.id, stranger);
+  assert.equal(parse(await deliver(w, "refund.created", refundOf(stranger))).ignored, true);
+  const other = { id: "pay_other", metadata: { type: "something_else" } };
+  assert.equal(parse(await deliver(w, "refund.created", { id: "rf_o", payment: other })).ignored, true);
+});

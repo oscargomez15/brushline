@@ -8,7 +8,7 @@
 
 const crypto = require("node:crypto");
 const { getStore } = require("@netlify/blobs");
-const { getPayment, planIdOf, chargedUsdCents, paymentAmounts, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
+const { getPayment, planIdOf, chargedUsdCents, paymentAmounts, moneyCents, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
 const { updateWithEtag, strongStore } = require("./_blob-update");
 const { recordNotification } = require("./_crm-notifications");
 const { paymentOutcome, applyDepositPayment, updateDepositQuote, notifyDepositChange, isDepositPaid, DEPOSIT_TYPE } = require("./_quote-deposit");
@@ -306,7 +306,70 @@ async function recordOnQuote(link, payment, { inPerson, amountCheck, siteID, tok
   return "recorded";
 }
 
+/**
+ * A refund (full or partial) of a payment made on a Tap to Pay link. Returns null when the payment isn't on one of our
+ * links, else refund_deposit | refund_invoice | refund_noted | unchanged.
+ * - Deposit tap that paid the deposit: un-marked like an online deposit (status "refunded", "Deposit refunded" alert);
+ *   a partial refund keeps it and flags it for review.
+ * - Invoice tap: the invoice is Oscar's to edit (manual payments), so the payment row stays and Oscar gets one alert,
+ *   "Tap to Pay payment refunded — update the invoice", per payment and kind of refund.
+ * - A payment that was only flagged (second tap, wrong amount…): its refund is the fix; noted on the link, no alert.
+ */
+async function handleTapRefund(payment, { siteID, token, nowIso = new Date().toISOString() }) {
+  const paymentId = String(payment?.id || "");
+  const planId = planIdOf(payment);
+  if (!paymentId || !planId) return null;
+  const links = linkStore(siteID, token);
+  const pointer = await links.get(planKey(planId), { type: "json" });
+  const link = pointer?.linkId ? await links.get(linkKey(pointer.linkId), { type: "json" }) : null;
+  if (!link) return null;
+
+  const outcome = paymentOutcome(payment);
+  if (outcome !== "refunded" && outcome !== "partially_refunded") return "unchanged";
+  const refundedCents = moneyCents(payment.refunded_amount) ?? (outcome === "refunded" ? chargedUsdCents(payment) : null);
+
+  // Note it on the link (once per payment and kind of refund).
+  const noted = await updateWithEtag(links, linkKey(link.id), (current) => {
+    if (!current) return null;
+    const entries = Array.isArray(current.payments) ? current.payments : [];
+    const entry = entries.find((p) => p.paymentId === paymentId);
+    if (entry?.refund === outcome) return null;
+    const next = entry
+      ? entries.map((p) => (p.paymentId === paymentId ? { ...p, refund: outcome, refundedCents, refundedAt: nowIso } : p))
+      : [...entries, { paymentId, result: "not_recorded", refund: outcome, refundedCents, refundedAt: nowIso, at: nowIso }];
+    return { value: { ...current, payments: next, updatedAt: nowIso } };
+  });
+  const entry = (noted.value?.payments || []).find((p) => p.paymentId === paymentId);
+  const wasRecorded = link.recordedPaymentId === paymentId || entry?.result === "recorded";
+  if (!wasRecorded) return "refund_noted";
+
+  if (link.kind === "quote") {
+    const quotes = strongStore("quotes", siteID, token);
+    const quotesIndex = strongStore("quotes_index", siteID, token);
+    const asDeposit = { ...payment, metadata: { type: DEPOSIT_TYPE, quoteId: link.docId, method: isInPerson(payment) ? "tap" : "card" } };
+    const saved = await updateDepositQuote(quotes, quotesIndex, link.docId, (current) => applyDepositPayment(current, asDeposit, nowIso));
+    if (saved.changed) await notifyDepositChange(saved.previous, saved.value);
+    return "refund_deposit";
+  }
+
+  const partly = outcome === "partially_refunded";
+  await recordNotification(`tap-refund:${paymentId}:${outcome}`, {
+    type: "payment",
+    title: "Tap to Pay payment refunded — update the invoice",
+    detail: [
+      link.clientName || "Customer",
+      link.docNumber || link.docId,
+      `${partly ? "Partly refunded" : "Refunded"} in Whop${refundedCents != null ? ` ${money(refundedCents)}` : ""}`,
+      `recorded ${money(link.amountCents)}`,
+    ].join(" · "),
+    createdAt: payment.refunded_at || nowIso,
+    href: `/crm/invoices/edit/${encodeURIComponent(link.docId)}`,
+  });
+  return "refund_invoice";
+}
+
 module.exports = {
+  handleTapRefund,
   TAP_TYPES,
   TAP_TYPE_SET,
   DOC_KEY,

@@ -3,7 +3,7 @@ const { strongStore } = require("./_blob-update");
 const { unwrapWebhook } = require("@whop/sdk/helpers");
 const { whopConfig, getPayment, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
 const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, updateDepositQuote, notifyDepositChange } = require("./_quote-deposit");
-const { handleTapPayment } = require("./_tap-to-pay");
+const { handleTapPayment, handleTapRefund, TAP_TYPE_SET } = require("./_tap-to-pay");
 
 function json(statusCode, body) {
   return {
@@ -79,8 +79,10 @@ exports.handler = async (event) => {
   try {
     const isRefund = REFUND_EVENTS.has(type);
     const ref = isRefund ? refundedPaymentRef(data) : { id: String(data.id || ""), metadata: data.metadata || null };
-    // A refund event may carry no metadata, so its payment is read first; refunds of other payments are ignored.
-    if ((!isRefund && !PAYMENT_EVENTS.has(type)) || (isRefund && (!ref || (ref.metadata && ref.metadata.type !== DEPOSIT_TYPE)))) {
+    // A refund event may carry no metadata (and a browser payment of a Tap to Pay link has none), so its payment is
+    // read first; a refund whose metadata names another kind of payment is ignored straight away.
+    const ourType = (t) => t === DEPOSIT_TYPE || TAP_TYPE_SET.has(t);
+    if ((!isRefund && !PAYMENT_EVENTS.has(type)) || (isRefund && (!ref || (ref.metadata?.type && !ourType(ref.metadata.type))))) {
       return json(200, { ok: true, ignored: true });
     }
 
@@ -111,8 +113,11 @@ exports.handler = async (event) => {
       }
     }
     if (isRefund && payment?.metadata?.type !== DEPOSIT_TYPE) {
-      if (deliveryId) await seen.setJSON(deliveryId, { type, paymentId: ref.id, result: "ignored", at: new Date().toISOString() });
-      return json(200, { ok: true, ignored: true });
+      // A refund of a Tap to Pay payment (recognised by the link's own plan): never silently ignored.
+      const tapResult = await handleTapRefund(payment, { siteID, token });
+      const result = tapResult === null ? "ignored" : `tap_${tapResult}`;
+      if (deliveryId) await seen.setJSON(deliveryId, { type, paymentId: ref.id, result, at: new Date().toISOString() });
+      return json(200, tapResult === null ? { ok: true, ignored: true } : { ok: true, result: tapResult });
     }
 
     const quotes = strongStore("quotes", siteID, token);
