@@ -59,6 +59,7 @@ function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], 
   const payments = new Map();
   let configSeq = 0;
   const failMail = { on: false };
+  const hooks = {};
   function rowsOf(name) {
     if (!stores.has(name)) stores.set(name, new Map());
     return stores.get(name);
@@ -74,7 +75,13 @@ function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], 
     };
     return {
       get: async (id) => (rows.has(id) ? JSON.parse(JSON.stringify(rows.get(id))) : null),
-      getWithMetadata: async (id) => (rows.has(id) ? { data: JSON.parse(JSON.stringify(rows.get(id))), etag: tag(id) || bump(id), metadata: {} } : null),
+      getWithMetadata: async (id) => {
+        if (!rows.has(id)) return null;
+        const out = { data: JSON.parse(JSON.stringify(rows.get(id))), etag: tag(id) || bump(id), metadata: {} };
+        // A test can land another write between this read and the caller's write (a race).
+        if (hooks.afterRead) await hooks.afterRead(name, id);
+        return out;
+      },
       setJSON: async (id, value, opts = {}) => {
         if (opts.onlyIfNew && rows.has(id)) return { modified: false };
         if (opts.onlyIfMatch && opts.onlyIfMatch !== tag(id)) return { modified: false };
@@ -147,7 +154,7 @@ function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], 
   };
   const notifications = () => [...rowsOf("crm_notification_events").values()];
   const links = () => [...rowsOf("whop_tap_links").entries()].filter(([k]) => k.startsWith("link/")).map(([, v]) => v);
-  return { fn, stores, calls, logs, mail, payments, row, notifications, links, failMail, rowsOf };
+  return { fn, stores, calls, logs, mail, payments, row, notifications, links, failMail, rowsOf, hooks };
 }
 
 const post = (body) => ({ httpMethod: "POST", headers: {}, body: JSON.stringify(body) });
@@ -865,4 +872,41 @@ test("tipped deposit tap: deposit = link amount, tip and charged total stored on
   assert.equal(q.depositStripeChargeTotal, link.totalCents / 100);
   assert.equal(q.depositTip, 20);
   assert.equal(q.depositChargedTotal, (link.totalCents + 2000) / 100);
+});
+
+test("race: a tap recorded while Oscar's Record Payment is saving is kept (conditional write, re-applied)", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const tap = paymentFor(w, link);
+  let raced = false;
+  w.hooks.afterRead = async (store, id) => {
+    if (store !== "invoices" || raced) return;
+    raced = true;
+    // The tap's webhook lands right after Record Payment read the invoice.
+    assert.equal(parse(await deliver(w, "payment.succeeded", tap)).result, "recorded");
+  };
+  const res = await w.fn("record-invoice-payment.js")(post({ invoiceId: "inv1", amount: 50, method: "check" }), auth);
+  assert.equal(res.statusCode, 200);
+  assert.ok(raced);
+  const inv = w.row("invoices", "inv1");
+  assert.deepEqual(inv.payments.map((p) => [p.method, p.amount]).sort(), [["check", 50], ["whop_tap", 100]]);
+  assert.equal(inv.balanceDue, 850);
+  assert.equal(parse(res).balanceDue, 850);
+  assert.equal(w.row("invoices_index", "inv1").balanceDue, 850);
+});
+
+test("race: when the tap uses up the balance meanwhile, Record Payment is refused instead of over-paying", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1" });
+  const tap = paymentFor(w, link);
+  let raced = false;
+  w.hooks.afterRead = async (store) => {
+    if (store !== "invoices" || raced) return;
+    raced = true;
+    await deliver(w, "payment.succeeded", tap);
+  };
+  const res = await w.fn("record-invoice-payment.js")(post({ invoiceId: "inv1", amount: 50, method: "check" }), auth);
+  assert.equal(res.statusCode, 400);
+  assert.match(parse(res).error, /exceeds remaining balance of 0\.00/);
+  assert.deepEqual(w.row("invoices", "inv1").payments.map((p) => p.method), ["whop_tap"]);
 });

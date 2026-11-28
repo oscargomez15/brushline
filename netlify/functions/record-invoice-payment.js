@@ -1,4 +1,4 @@
-const { getStore } = require("@netlify/blobs");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 const { sendPaymentReceipt } = require("./_invoice-receipt");
 const { invoiceBalanceCents, withPayment, updateInvoiceIndex } = require("./_invoice-payments");
 
@@ -69,21 +69,8 @@ exports.handler = async (event, context) => {
       return json(400, { error: "Invalid payment method" });
     }
 
-    const invoicesStore = getStore("invoices", { siteID, token });
-    const invoicesIndexStore = getStore("invoices_index", { siteID, token });
-
-    const invoice = await invoicesStore.get(invoiceId, { type: "json" });
-    if (!invoice) {
-      return json(404, { error: "Invoice not found" });
-    }
-
-    const balanceDueBefore = invoiceBalanceCents(invoice) / 100;
-
-    if (Math.round(amount * 100) > Math.round(balanceDueBefore * 100)) {
-      return json(400, {
-        error: `Payment exceeds remaining balance of ${balanceDueBefore.toFixed(2)}`,
-      });
-    }
+    const invoicesStore = strongStore("invoices", siteID, token);
+    const invoicesIndexStore = strongStore("invoices_index", siteID, token);
 
     const payment = {
       id: makePaymentId(),
@@ -98,9 +85,24 @@ exports.handler = async (event, context) => {
       },
     };
 
-    const updatedInvoice = withPayment(invoice, payment);
-
-    await invoicesStore.setJSON(invoiceId, updatedInvoice);
+    // Conditional write: a Tap to Pay payment the webhook records meanwhile is kept (the balance check and the new
+    // payment are re-applied to the newer invoice), never erased by this older copy.
+    let problem = null;
+    const saved = await updateWithEtag(invoicesStore, invoiceId, (invoice) => {
+      problem = null;
+      if (!invoice) {
+        problem = json(404, { error: "Invoice not found" });
+        return null;
+      }
+      const balanceDueBefore = invoiceBalanceCents(invoice) / 100;
+      if (Math.round(amount * 100) > Math.round(balanceDueBefore * 100)) {
+        problem = json(400, { error: `Payment exceeds remaining balance of ${balanceDueBefore.toFixed(2)}` });
+        return null;
+      }
+      return { value: withPayment(invoice, payment) };
+    });
+    if (problem) return problem;
+    const updatedInvoice = saved.value;
     await updateInvoiceIndex(invoicesIndexStore, updatedInvoice);
 
     let receipt = { sent: false, reason: "Receipt email was not attempted" };

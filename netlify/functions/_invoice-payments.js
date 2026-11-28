@@ -1,5 +1,6 @@
 // Adding a payment to an invoice (shared by record-invoice-payment and the Whop Tap to Pay webhook).
 // Money is added in whole cents so balances never pick up float noise.
+const { updateWithEtag } = require("./_blob-update");
 
 const cents = (value) => Math.round((Number(value) || 0) * 100);
 
@@ -29,15 +30,13 @@ function withPayment(invoice, payment, nowIso = new Date().toISOString()) {
 }
 
 // Mirrors the payment fields onto the invoice's list row.
+// Mirrors the balance onto the invoice's list row with a conditional write (the row is edited elsewhere too).
 async function updateInvoiceIndex(indexStore, invoice) {
-  const row = await indexStore.get(invoice.id, { type: "json" });
-  if (!row) return;
-  await indexStore.setJSON(invoice.id, {
-    ...row,
-    updatedAt: invoice.updatedAt,
-    balanceDue: invoice.balanceDue,
-    paymentStatus: invoice.paymentStatus,
-  });
+  await updateWithEtag(indexStore, invoice.id, (row) =>
+    row
+      ? { value: { ...row, updatedAt: invoice.updatedAt, balanceDue: invoice.balanceDue, paymentStatus: invoice.paymentStatus } }
+      : null
+  );
 }
 
 module.exports = { invoiceBalanceCents, withPayment, updateInvoiceIndex };
