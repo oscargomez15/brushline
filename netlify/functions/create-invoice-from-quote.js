@@ -121,13 +121,31 @@ exports.handler = async (event, context) => {
     const invoiceNumber = makeInvoiceNumber();
 
     const grandTotal = Number(quote.grandTotal || 0);
-    const depositPaid = Number(quote.depositPaid || 0);
     const depositRequired =
       Number(quote.depositRequired) ||
       Number(quote.depositAmount) ||
       Math.round(grandTotal * 0.4 * 100) / 100;
 
-    const balanceDue = Math.max(0, grandTotal - depositPaid);
+    // A paid online deposit carries over as its amount without the processing fee (depositPaid on a quote is a flag).
+    const quoteDepositPaid = quote.depositPaid === true || quote.depositStatus === "paid";
+    const depositPaid = quoteDepositPaid
+      ? Math.min(grandTotal, Math.round(depositRequired * 100) / 100)
+      : 0;
+    const payments = depositPaid > 0
+      ? [{
+          id: quote.depositWhopPaymentId ? `whop_${quote.depositWhopPaymentId}` : `deposit_${quote.id}`,
+          amount: depositPaid,
+          method: quote.depositWhopPaymentId
+            ? (quote.depositMethod === "ach" ? "whop_ach" : "whop")
+            : (quote.depositCheckoutSessionId ? "stripe" : "other"),
+          note: "Deposit",
+          paidAt: quote.depositPaidAt || now,
+          recordedAt: now,
+          recordedBy: { id: "deposit", email: null },
+        }]
+      : [];
+
+    const balanceDue = Math.max(0, Math.round((grandTotal - depositPaid) * 100) / 100);
 
     const customer = {
       firstName: safeStr(quote?.customer?.firstName),
@@ -188,6 +206,7 @@ exports.handler = async (event, context) => {
       depositRequired,
       depositPaid,
       balanceDue,
+      payments,
 
       dueDate: null,
       sentAt: null,
