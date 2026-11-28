@@ -452,6 +452,13 @@ const signatureUrl =
   quote?.depositPaid === true || quote?.depositStatus === "paid";
 
   const depositProcessing = !depositPaid && quote?.depositStatus === "processing";
+  // A Bank ACH payment that failed days later: tell the customer when they come back, and let them pay again.
+  const lastDepositFailure = quote?.depositLastFailure;
+  const bankPaymentFailed =
+    !depositPaid && quote?.depositStatus === "failed" && lastDepositFailure?.method === "ach";
+  const bankPaymentFailedText = `Your last bank payment didn't go through${
+    lastDepositFailure?.reason === "Insufficient funds" ? " (insufficient funds)" : ""
+  }. You can pay again.`;
   const quoteLoaded = Boolean(quote);
   const depositPaidRef = useRef(depositPaid);
   depositPaidRef.current = depositPaid;
@@ -1310,7 +1317,10 @@ const paintOptions = allowedPaintKeys
           </div>
           ) : null}
 
-            <div className="pkg-footer">
+            <div className={`pkg-footer${bankPaymentFailed && isApproved ? " has-note" : ""}`}>
+              {bankPaymentFailed && isApproved && (
+                <div className="pkg-footer-note" role="status">{bankPaymentFailedText}</div>
+              )}
               <div className="pkg-footer-left">
                 <div className="pkg-footer-label">PACKAGE TOTAL</div>
                 <div className="pkg-footer-amt">{fmtMoney(displayedGrandTotal)}</div>
@@ -1489,6 +1499,9 @@ const paintOptions = allowedPaintKeys
                 <p className="sig-modal-subtitle">
                   Select how you would like to pay your deposit.
                 </p>
+                {bankPaymentFailed && (
+                  <p className="payment-failed-note" role="status">{bankPaymentFailedText}</p>
+                )}
               </div>
 
               <div className="payment-methods">
