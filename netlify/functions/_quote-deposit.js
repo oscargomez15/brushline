@@ -44,7 +44,10 @@ function paymentMethod(payment) {
   const fromMeta = payment?.metadata?.method;
   if (fromMeta === "ach" || fromMeta === "card" || fromMeta === "tap") return fromMeta;
   const type = payment?.payment_method_type || payment?.payment_instrument?.payment_method_type;
-  return type === "us_bank_account" ? "ach" : "card";
+  if (type === "us_bank_account") return "ach";
+  // An in-person card (Tap to Pay) is "tap" in every deposit field (depositMethod, extra/review/refund entries).
+  if (type === "card_present" || payment?.checkout_surface === "card_present") return "tap";
+  return "card";
 }
 
 // Why a payment does not belong to this quote's deposit, or null when it does.

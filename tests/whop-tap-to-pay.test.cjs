@@ -929,3 +929,26 @@ test("editor refresh: a paid invoice replaces a clean form; with unsaved edits i
   assert.match(src, /addEventListener\("visibilitychange"/);
   assert.match(src, /setTapOpen\(false\);\s*refreshInvoice\(\);/, "closing the Tap to Pay modal re-reads the invoice");
 });
+
+test("deposit method is 'tap' everywhere a tapped deposit payment is stored", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "quote", id: "q1" });
+  assert.equal(parse(await deliver(w, "payment.succeeded", paymentFor(w, link))).result, "recorded");
+  assert.equal(w.row("quotes", "q1").depositMethod, "tap");
+  // The shared reader: a card_present payment without our metadata still reads as tap.
+  const { applyDepositPayment } = require("../netlify/functions/_quote-deposit");
+  const quote = { id: "q9", depositCheckouts: { card: { id: "ch_x", variantId: "plan_x", depositCents: 10000, feeCents: 309, totalCents: 10309 } } };
+  const pay = { id: "pay_x", status: "paid", substatus: "succeeded", variant_id: "plan_x", checkout_surface: "card_present", payment_method_type: "card_present", subtotal: { amount: "103.09", currency: "usd" }, total: { amount: "103.09", currency: "usd" }, amount_charged: { amount: "103.09", currency: "usd" }, metadata: { type: "quote_deposit", quoteId: "q9" } };
+  const paid = applyDepositPayment(quote, pay, "2026-11-28T00:00:00Z");
+  assert.equal(paid.depositMethod, "tap");
+  const extra = applyDepositPayment(paid, { ...pay, id: "pay_y" }, "2026-11-28T00:00:00Z");
+  assert.equal(extra.depositExtraPayments[0].method, "tap");
+  const refunded = applyDepositPayment(paid, { ...pay, substatus: "refunded" }, "2026-11-28T00:00:00Z");
+  assert.equal(refunded.depositRefunds[0].method, "tap");
+  const reviewed = applyDepositPayment(quote, { ...pay, id: "pay_z", subtotal: { amount: "1.00", currency: "usd" } }, "2026-11-28T00:00:00Z");
+  assert.equal(reviewed.depositReviewPayments[0].method, "tap");
+  // Invoices keep their own label for it.
+  const inv = w.fn("create-invoice-from-quote.js");
+  const res = parse(await inv(post({ quoteId: "q1" }), auth));
+  assert.equal(w.row("invoices", res.id).payments[0].method, "whop_tap");
+});
