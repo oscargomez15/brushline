@@ -957,3 +957,22 @@ test("the real @netlify/blobs client sends if-match / if-none-match for updateWi
   await store.setJSON("q1", { a: 2 }, { onlyIfMatch: '"etag-1"' });
   assert.equal(requests.find((r) => r.method === "put").headers["if-match"], undefined, "if this fails, @netlify/blobs fixed setJSON");
 });
+
+test("refund event says succeeded but Whop still reads the payment as paid: 503, not marked handled, applied on retry", async () => {
+  let current = payment();
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
+  await f.handler(signed(whEvent("payment.succeeded", current)));
+  const req = signed(refundEvent("refund.created", current), { id: "msg_early_refund" });
+  const early = await f.handler(req);
+  assert.equal(early.statusCode, 503);
+  assert.equal(f.quoteNow().depositPaid, true);
+  assert.equal(f.stores.get("whop_webhook_events").has("msg_early_refund"), false, "delivery not marked handled");
+  current = payment({ substatus: "refunded", refunded_amount: { amount: "411.09", currency: "usd" } });
+  assert.equal(parse(await f.handler(req)).result, "updated");
+  assert.equal(f.quoteNow().depositStatus, "refunded");
+  // A refund that isn't succeeded yet (pending) is handled normally: nothing to un-mark, no retry storm.
+  const g = fixture("whop-webhook.js", { quote: { depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_abc" }, whop: { "GET /payments/:id": () => ({ body: payment() }) } });
+  const pending = { ...refundEvent("refund.created", payment()), data: { ...refundEvent("refund.created", payment()).data, status: "pending" } };
+  assert.equal((await g.handler(signed(pending))).statusCode, 200);
+  assert.equal(g.quoteNow().depositPaid, true);
+});

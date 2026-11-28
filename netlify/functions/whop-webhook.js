@@ -2,7 +2,7 @@ const { getStore } = require("@netlify/blobs");
 const { strongStore } = require("./_blob-update");
 const { unwrapWebhook } = require("@whop/sdk/helpers");
 const { whopConfig, getPayment, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
-const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, updateDepositQuote, notifyDepositChange } = require("./_quote-deposit");
+const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, updateDepositQuote, notifyDepositChange, paymentOutcome } = require("./_quote-deposit");
 
 function json(statusCode, body) {
   return {
@@ -28,6 +28,11 @@ function refundedPaymentRef(data) {
   const p = data.payment && typeof data.payment === "object" ? data.payment : null;
   const id = String(p?.id || data.payment_id || "");
   return id ? { id, metadata: p?.metadata || null } : null;
+}
+
+// A refund event that says "succeeded" for a payment Whop still reads as not refunded.
+function refundNotVisibleYet(refund, payment) {
+  return String(refund?.status || "") === "succeeded" && !["refunded", "partially_refunded"].includes(paymentOutcome(payment));
 }
 
 function lowerHeaders(headers = {}) {
@@ -98,6 +103,12 @@ exports.handler = async (event) => {
         console.warn("whop-webhook: payment re-read failed", { status: err?.status || 0, refund: isRefund });
         if (isRefund) return json(503, { error: "Payment could not be read; retry" });
       }
+    }
+    // The refund says it succeeded but the payment doesn't read as refunded yet (Whop updates it a moment later):
+    // answer 503 without marking the delivery handled, so Whop retries and the refund is never lost.
+    if (isRefund && payment?.metadata?.type === DEPOSIT_TYPE && refundNotVisibleYet(data, payment)) {
+      console.warn("whop-webhook: refund succeeded but the payment isn't refunded yet; asking Whop to retry", { paymentId: ref.id });
+      return json(503, { error: "Refund not visible on the payment yet; retry" });
     }
     if (isRefund && payment?.metadata?.type !== DEPOSIT_TYPE) {
       if (deliveryId) await seen.setJSON(deliveryId, { type, paymentId: ref.id, result: "ignored", at: new Date().toISOString() });
