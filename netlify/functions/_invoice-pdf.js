@@ -29,6 +29,7 @@ function prettyMethod(method = "") {
     stripe: "Stripe",
     whop: "Whop",
     whop_ach: "Whop (Bank ACH)",
+    whop_tap: "Whop (Tap to Pay)",
     bank_transfer: "Bank Transfer",
     other: "Other",
   };
