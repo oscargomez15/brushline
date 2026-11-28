@@ -9,6 +9,8 @@ const WHOP_BASES = {
   production: "https://api.whop.com/api/v1",
 };
 const REQUEST_TIMEOUT_MS = 10000;
+// Whop retries a webhook that hasn't answered within 5 seconds: its Whop reads give up after 3.
+const WEBHOOK_REQUEST_TIMEOUT_MS = 3000;
 
 class WhopError extends Error {
   constructor(status, message) {
@@ -50,7 +52,7 @@ function idempotencyKeyFor(key, method, path, body) {
   return `${key}:${crypto.createHash("sha256").update(request).digest("hex").slice(0, 16)}`;
 }
 
-async function whopRequest(cfg, method, path, { body, idempotencyKey, fetchImpl } = {}) {
+async function whopRequest(cfg, method, path, { body, idempotencyKey, fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const doFetch = fetchImpl || fetch;
   const headers = {
     Authorization: `Bearer ${cfg.apiKey}`,
@@ -61,7 +63,7 @@ async function whopRequest(cfg, method, path, { body, idempotencyKey, fetchImpl 
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKeyFor(idempotencyKey, method, path, body);
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res;
   try {
     res = await doFetch(`${cfg.base}${path}`, {
@@ -155,8 +157,8 @@ function whopTitle(text) {
 const createCheckoutConfiguration = (cfg, body, idempotencyKey, fetchImpl) =>
   whopRequest(cfg, "POST", "/checkout_configurations", { body, idempotencyKey, fetchImpl });
 
-const getPayment = (cfg, paymentId, fetchImpl) =>
-  whopRequest(cfg, "GET", `/payments/${encodeURIComponent(paymentId)}`, { fetchImpl });
+const getPayment = (cfg, paymentId, fetchImpl, { timeoutMs } = {}) =>
+  whopRequest(cfg, "GET", `/payments/${encodeURIComponent(paymentId)}`, { fetchImpl, timeoutMs });
 
 async function listVariantPayments(cfg, variantId, fetchImpl) {
   const q = new URLSearchParams({ account_id: cfg.accountId, variant_id: variantId, first: "20" });
@@ -167,6 +169,8 @@ async function listVariantPayments(cfg, variantId, fetchImpl) {
 module.exports = {
   WHOP_API_VERSION,
   WHOP_BASES,
+  REQUEST_TIMEOUT_MS,
+  WEBHOOK_REQUEST_TIMEOUT_MS,
   WhopError,
   whopConfig,
   whopRequest,

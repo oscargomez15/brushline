@@ -1,7 +1,7 @@
 const { getStore } = require("@netlify/blobs");
 const { strongStore } = require("./_blob-update");
 const { unwrapWebhook } = require("@whop/sdk/helpers");
-const { whopConfig, getPayment } = require("./_whop");
+const { whopConfig, getPayment, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
 const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, updateDepositQuote, notifyDepositChange } = require("./_quote-deposit");
 
 function json(statusCode, body) {
@@ -34,8 +34,9 @@ function lowerHeaders(headers = {}) {
   return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), String(v)]));
 }
 
-// Whop webhook (Standard Webhooks): payment events for quote deposits. Always answers fast; the payment is re-read
-// from Whop so the stored state follows Whop's current status, whatever order the events arrive in.
+// Whop webhook (Standard Webhooks): payment events for quote deposits. The payment is re-read from Whop so the stored
+// state follows Whop's current status, whatever order the events arrive in. Whop retries after 5 s without an answer,
+// so the handler only does blob reads/writes plus one Whop read capped at 3 s (no emails or other slow work).
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
     return json(405, { error: "Method not allowed" });
@@ -92,7 +93,7 @@ exports.handler = async (event) => {
     let payment = isRefund ? null : data;
     if (ref.id) {
       try {
-        payment = await getPayment(whop, ref.id);
+        payment = await getPayment(whop, ref.id, undefined, { timeoutMs: WEBHOOK_REQUEST_TIMEOUT_MS });
       } catch (err) {
         console.warn("whop-webhook: payment re-read failed", { status: err?.status || 0, refund: isRefund });
         if (isRefund) return json(503, { error: "Payment could not be read; retry" });

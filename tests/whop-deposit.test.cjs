@@ -71,7 +71,7 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
 
   async function fetchMock(url, init = {}) {
     const u = new URL(url);
-    const call = { method: init.method, path: u.pathname.replace("/api/v1", ""), search: u.searchParams, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined };
+    const call = { method: init.method, path: u.pathname.replace("/api/v1", ""), search: u.searchParams, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined, signal: init.signal };
     calls.push(call);
     const handler = whop[`${call.method} ${call.path}`] || whop[`${call.method} ${call.path.replace(/\/[^/]+$/, "/:id")}`];
     const out = handler ? await handler(call) : { status: 404, body: { error: { message: "Not found" } } };
@@ -833,4 +833,20 @@ test("a stored checkout is reused only in the same Whop environment and account 
   const same = fixture("create-deposit-checkout.js", { quote: { depositCheckouts: { card: sandboxLink } }, whop: { "POST /checkout_configurations": checkoutOk } });
   assert.equal(parse(await same.handler(post({ id: "q1" }))).reused, true);
   assert.equal(same.calls.length, 0);
+});
+
+test("webhook: a slow Whop read gives up after 3 s and the handler still answers well inside Whop's 5 s", async () => {
+  const hang = (call) => new Promise((resolve, reject) => {
+    call.signal.addEventListener("abort", () => { const e = new Error("aborted"); e.name = "AbortError"; reject(e); });
+  });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": hang } });
+  const started = Date.now();
+  const res = await f.handler(signed(whEvent("payment.succeeded", payment())));
+  const took = Date.now() - started;
+  assert.equal(res.statusCode, 200);
+  assert.ok(took >= 2900 && took < 4000, `took ${took} ms`);
+  assert.equal(f.quoteNow().depositPaid, true, "falls back to the signed event's copy");
+  const { WEBHOOK_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS } = require("../netlify/functions/_whop");
+  assert.equal(WEBHOOK_REQUEST_TIMEOUT_MS, 3000);
+  assert.equal(REQUEST_TIMEOUT_MS, 10000);
 });
