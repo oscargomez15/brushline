@@ -163,7 +163,7 @@ test("ACH checkout: 1.5% capped at $5, ACH-only methods", async () => {
   assert.equal(res.statusCode, 200);
   const { body } = f.calls[0];
   assert.equal(body.variant.initial_price, 405);
-  assert.equal(body.variant.description, "Deposit $400.00 + Bank transfer fee $5.00");
+  assert.equal(body.variant.description, "Deposit $400.00 + Bank ACH fee $5.00");
   assert.deepEqual(body.metadata, { quoteId: "q1", type: "quote_deposit", method: "ach", deposit: "400.00", fee: "5.00" });
   assert.deepEqual(body.payment_method_configuration, { enabled: ["us_bank_account"], disabled: [], include_platform_defaults: false });
   const small = fixture("create-deposit-checkout.js", { quote: { grandTotal: 25 }, whop: { "POST /checkout_configurations": checkoutOk } });

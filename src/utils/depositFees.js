@@ -1,5 +1,5 @@
 // Deposit processing fees passed to the customer (shared by the quote page and the Netlify functions).
-// Card: 2.6% + $0.30 + $0.07 per payment. Bank transfer (ACH): 1.5%, capped at $5.
+// Card: 2.6% + $0.30 + $0.07 per payment. Bank ACH: 1.5%, capped at $5.
 // All math is in whole cents so the amount shown is exactly the amount charged.
 
 const DEPOSIT_METHODS = ["card", "ach"];

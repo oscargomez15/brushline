@@ -125,7 +125,7 @@ exports.handler = async (event) => {
       `${baseUrl}/quote/${encodeURIComponent(quoteId)}?deposit=return` +
       (publicToken ? `&t=${encodeURIComponent(publicToken)}` : "");
 
-    const feeLabel = method === "ach" ? "Bank transfer fee" : "Card processing fee";
+    const feeLabel = method === "ach" ? "Bank ACH fee" : "Card processing fee";
     const body = {
       account_id: whop.accountId,
       mode: "payment",

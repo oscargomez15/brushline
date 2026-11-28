@@ -1343,7 +1343,7 @@ const paintOptions = allowedPaintKeys
                       : confirmingDeposit
                         ? "Confirming payment…"
                       : depositProcessing
-                        ? "Payment processing"
+                        ? (quote?.depositMethod === "ach" ? "Bank ACH payment processing" : "Payment processing")
                       : startingDeposit
                         ? "Opening Checkout..."
                         : `Pay ${fmtMoney(
@@ -1539,7 +1539,7 @@ const paintOptions = allowedPaintKeys
                 </div>
 
                 <div className="payment-card stripe-option">
-                  <div className="payment-card-title">Bank transfer (ACH)</div>
+                  <div className="payment-card-title">Bank ACH</div>
                   <div className="payment-card-text">
                     Pay securely online from your US bank account.
                   </div>
@@ -1550,7 +1550,7 @@ const paintOptions = allowedPaintKeys
                   </div>
 
                   <div className="payment-fee-note">
-                    Bank transfers include a 1.5% processing fee (max $5) and take about 4 business days to clear.
+                    Bank ACH payments include a 1.5% processing fee (max $5) and take about 4 business days to clear.
                   </div>
 
                   <button
