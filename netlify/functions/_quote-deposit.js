@@ -281,7 +281,8 @@ const newEntries = (prev, next, field) => {
 const moneyText = (amount) => (amount != null ? ` · $${Number(amount).toFixed(2)}` : "");
 const whoAndQuote = (q) => `${q.clientName || q.customer?.fullName || "Customer"} · ${q.quoteNumber || q.id}`;
 
-// Every CRM notification this change calls for (failed Bank ACH, a payment to review, a refunded deposit).
+// Every CRM notification this change calls for (failed Bank ACH, a payment to review, a second payment to refund,
+// a refunded deposit).
 function depositChangeNotifications(prev, next) {
   const out = [];
   const failure = depositFailureNotification(prev, next);
@@ -293,6 +294,18 @@ function depositChangeNotifications(prev, next) {
         type: "payment",
         title: "Deposit payment needs review",
         detail: `${whoAndQuote(next)} · ${r.reason}${moneyText(r.amount)}`,
+        createdAt: r.flaggedAt,
+        href: "/crm/estimates/find",
+      },
+    });
+  }
+  for (const r of newEntries(prev, next, "depositExtraPayments")) {
+    out.push({
+      key: `deposit-extra:${r.paymentId}`,
+      item: {
+        type: "payment",
+        title: "Second deposit payment — refund it in Whop",
+        detail: `${whoAndQuote(next)} · The deposit was already paid${moneyText(r.amount)}`,
         createdAt: r.flaggedAt,
         href: "/crm/estimates/find",
       },
