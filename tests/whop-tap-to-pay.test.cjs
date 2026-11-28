@@ -910,3 +910,22 @@ test("race: when the tap uses up the balance meanwhile, Record Payment is refuse
   assert.match(parse(res).error, /exceeds remaining balance of 0\.00/);
   assert.deepEqual(w.row("invoices", "inv1").payments.map((p) => p.method), ["whop_tap"]);
 });
+
+// ======================= invoice editor: re-read after a tap / on focus =======================
+test("editor refresh: a paid invoice replaces a clean form; with unsaved edits it only shows the note", () => {
+  const { refreshDecision, paymentSignature, PAID_WHILE_OPEN_NOTE } = require("../src/utils/invoiceRefresh");
+  const open = { id: "inv1", balanceDue: 1000, paymentStatus: "unpaid", payments: [], notes: "typed" };
+  const sameAgain = { ...open, notes: "server copy" };
+  const tapped = { ...open, balanceDue: 900, paymentStatus: "partial", payments: [{ id: "whop_pay_1", amount: 100, method: "whop_tap" }] };
+  assert.equal(refreshDecision(open, sameAgain, false), "keep", "nothing paid: the form is left alone");
+  assert.equal(refreshDecision(open, sameAgain, true), "keep");
+  assert.equal(refreshDecision(open, tapped, false), "replace");
+  assert.equal(refreshDecision(open, tapped, true), "note");
+  assert.equal(refreshDecision(open, null, false), "keep");
+  assert.notEqual(paymentSignature(open), paymentSignature({ ...open, balanceDue: 999 }));
+  assert.equal(PAID_WHILE_OPEN_NOTE, "This invoice was paid while open — reload to see it.");
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../src/Pages/Invoices/InvoiceEditor.jsx"), "utf8");
+  assert.match(src, /addEventListener\("focus"/);
+  assert.match(src, /addEventListener\("visibilitychange"/);
+  assert.match(src, /setTapOpen\(false\);\s*refreshInvoice\(\);/, "closing the Tap to Pay modal re-reads the invoice");
+});
