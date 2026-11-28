@@ -19,7 +19,8 @@ async function completeMessages(store, key, record) {
 async function claim(store, key, value) {
   const previous = await store.getWithMetadata(key, { type: "json" });
   if (previous && previous.data.expires > Date.now()) return null;
-  const result = await store.setJSON(key, value, previous ? { onlyIfMatch: previous.etag } : { onlyIfNew: true });
+  // set(), not setJSON(): Netlify Blobs 10.x setJSON drops onlyIfMatch/onlyIfNew (see _blob-update.js).
+  const result = await store.set(key, JSON.stringify(value), previous ? { onlyIfMatch: previous.etag } : { onlyIfNew: true });
   return result.modified ? result.etag : null;
 }
 exports.handler = async (event) => {
@@ -115,10 +116,10 @@ exports.handler = async (event) => {
   } catch { return calendar.json(503, { error: "We could not confirm the booking response. Retry the same time to check its status; do not choose a second appointment yet." }); }
   finally {
     if (lockKey && lockEtag) {
-      try { await store.setJSON(lockKey, { expires: 0 }, { onlyIfMatch: lockEtag }); } catch { /* The lease expires automatically after five minutes. */ }
+      try { await store.set(lockKey, JSON.stringify({ expires: 0 }), { onlyIfMatch: lockEtag }); } catch { /* The lease expires automatically after five minutes. */ }
     }
     if (sessionLockEtag) {
-      try { await store.setJSON(sessionLockKey, { expires: 0 }, { onlyIfMatch: sessionLockEtag }); } catch { /* Lease expiry permits recovery. */ }
+      try { await store.set(sessionLockKey, JSON.stringify({ expires: 0 }), { onlyIfMatch: sessionLockEtag }); } catch { /* Lease expiry permits recovery. */ }
     }
   }
 };

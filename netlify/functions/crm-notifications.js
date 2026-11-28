@@ -10,7 +10,7 @@ exports.handler = async (event, context) => {
     if (event.httpMethod === "POST") {
       let input; try { input = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Invalid JSON" }); }
       if (!Array.isArray(input.ids) || input.ids.length > 200 || input.ids.some(id => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id))) return json(400, { error: "Invalid notification IDs" });
-      await Promise.all(input.ids.map(id => reads.setJSON(prefix + id, { readAt: new Date().toISOString() }, { onlyIfNew: true })));
+      await Promise.all(input.ids.map(id => reads.set(prefix + id, JSON.stringify({ readAt: new Date().toISOString() }), { onlyIfNew: true })));
       return json(200, { ok: true });
     }
     const [leads, quotes, events] = await Promise.all([listRecords(store("website_leads")), listRecords(store("quotes_index")), listRecords(store("crm_notification_events"))]);

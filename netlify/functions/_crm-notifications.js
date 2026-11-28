@@ -23,14 +23,15 @@ function notificationsFrom(leads, quotes, events) {
   return [...unique.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 async function recordNotification(key, item) {
-  try { await store("crm_notification_events").setJSON(notificationId(key), { ...item, id: notificationId(key) }, { onlyIfNew: true }); }
+  // set(), not setJSON(): Netlify Blobs 10.x setJSON drops onlyIfNew (see _blob-update.js), which would rewrite an alert.
+  try { await store("crm_notification_events").set(notificationId(key), JSON.stringify({ ...item, id: notificationId(key) }), { onlyIfNew: true }); }
   catch { console.error("CRM notification needs recovery", key); }
 }
 async function recordContactLead(input, emailId) {
   try {
     const id = "lead_contact_" + notificationId(emailId);
     const now = new Date().toISOString();
-    await store("website_leads").setJSON(id, { id, createdAt: now, updatedAt: now, status: "new", source: "Website contact form", fullName: input.name, email: input.email, phone: input.phone, address: input.address, service: input.service, projectDetails: input.message, ...(input.zip ? { zip: input.zip, projectType: input.projectType } : {}) }, { onlyIfNew: true });
+    await store("website_leads").set(id, JSON.stringify({ id, createdAt: now, updatedAt: now, status: "new", source: "Website contact form", fullName: input.name, email: input.email, phone: input.phone, address: input.address, service: input.service, projectDetails: input.message, ...(input.zip ? { zip: input.zip, projectType: input.projectType } : {}) }), { onlyIfNew: true });
   } catch { console.error("Contact delivered; CRM lead needs recovery", emailId); }
 }
 async function updateDeliveryNotification(record) {
