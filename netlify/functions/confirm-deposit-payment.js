@@ -1,5 +1,13 @@
-const Stripe = require("stripe");
 const { getStore } = require("@netlify/blobs");
+const { whopConfig, getPayment, listVariantPayments } = require("./_whop");
+const {
+  isDepositPaid,
+  paymentOutcome,
+  foreignReason,
+  applyDepositPayment,
+  saveDepositQuote,
+  depositView,
+} = require("./_quote-deposit");
 
 function json(statusCode, body) {
   return {
@@ -13,25 +21,43 @@ function safeStr(v) {
   return (v || "").toString().trim();
 }
 
+const RANK = { paid: 3, processing: 2, failed: 1, open: 0 };
+
+// The quote's deposit payments on Whop, found through the variants of the checkouts we created for it.
+async function findQuotePayments(whop, quote) {
+  const checkouts = Object.values(quote.depositCheckouts || {}).filter((c) => c && c.variantId);
+  const ids = new Set(checkouts.map((c) => c.id));
+  const found = [];
+  for (const variantId of new Set(checkouts.map((c) => c.variantId))) {
+    const rows = await listVariantPayments(whop, variantId);
+    for (const p of rows) {
+      if (foreignReason(quote, p)) continue;
+      if (p.checkout_configuration_id && !ids.has(p.checkout_configuration_id)) continue;
+      found.push(p);
+    }
+  }
+  return found;
+}
+
+// Re-checks the deposit with Whop when the customer returns from checkout. Never trusts the return URL itself.
 exports.handler = async (event) => {
   try {
     if (event.httpMethod !== "POST") {
       return json(405, { ok: false, error: "Method not allowed" });
     }
 
-    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const whop = whopConfig();
     const siteID = process.env.NETLIFY_SITE_ID;
     const token = process.env.NETLIFY_AUTH_TOKEN;
 
-    if (!stripeKey || !siteID || !token) {
-      return json(500, {
-        ok: false,
-        error: "Missing required environment variables",
-      });
+    if (!whop.ok || !siteID || !token) {
+      console.error("confirm-deposit-payment: missing or invalid env", [
+        ...whop.missing,
+        ...(siteID ? [] : ["NETLIFY_SITE_ID"]),
+        ...(token ? [] : ["NETLIFY_AUTH_TOKEN"]),
+      ]);
+      return json(500, { ok: false, error: "Online payments are not configured" });
     }
-
-    const stripe = new Stripe(stripeKey);
-    const quotes = getStore("quotes", { siteID, token });
 
     let parsed;
     try {
@@ -41,89 +67,63 @@ exports.handler = async (event) => {
     }
 
     const quoteId = safeStr(parsed.id);
-    const publicToken = safeStr(parsed.t);
-    const sessionId = safeStr(parsed.sessionId);
+    const paymentId = safeStr(parsed.paymentId);
 
-    if (!quoteId || !sessionId) {
-      return json(400, {
-        ok: false,
-        error: "Missing quote id or sessionId",
-      });
+    if (!quoteId) {
+      return json(400, { ok: false, error: "Missing quote id" });
+    }
+    if (paymentId && !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+      return json(400, { ok: false, error: "Invalid payment id" });
     }
 
+    const quotes = getStore("quotes", { siteID, token });
+    const quotesIndex = getStore("quotes_index", { siteID, token });
     const quote = await quotes.get(quoteId, { type: "json" });
 
     if (!quote) {
       return json(404, { ok: false, error: "Quote not found" });
     }
 
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-
-    if (!session) {
-      return json(404, { ok: false, error: "Stripe session not found" });
+    let payments;
+    if (paymentId) {
+      const payment = await getPayment(whop, paymentId);
+      const reason = foreignReason(quote, payment);
+      if (reason) {
+        return json(400, { ok: false, error: `Payment ${reason}` });
+      }
+      payments = [payment];
+    } else if (isDepositPaid(quote)) {
+      return json(200, { ok: true, alreadyPaid: true, ...depositView(quote) });
+    } else {
+      payments = await findQuotePayments(whop, quote);
     }
 
-    if (safeStr(session.metadata?.quoteId) !== quoteId) {
-      return json(400, {
-        ok: false,
-        error: "Session does not belong to this quote",
-      });
+    // Apply oldest first so the newest outcome wins, with paid never undone.
+    payments.sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
+    let next = quote;
+    for (const p of payments) next = applyDepositPayment(next, p) || next;
+
+    if (next !== quote) {
+      await saveDepositQuote(quotes, quotesIndex, next);
     }
 
-    if (safeStr(session.metadata?.token) !== publicToken) {
-      return json(400, {
-        ok: false,
-        error: "Session token does not match",
-      });
-    }
-
-    if (session.payment_status !== "paid") {
-      return json(200, {
-        ok: false,
-        error: `Payment not completed. Status: ${session.payment_status}`,
-      });
-    }
-
-    if (quote.depositPaid === true || quote.depositStatus === "paid") {
-      return json(200, {
-        ok: true,
-        alreadyPaid: true,
-        quote,
-      });
-    }
-
-    const updatedQuote = {
-      ...quote,
-      depositPaid: true,
-      depositStatus: "paid",
-      depositPaidAt: new Date().toISOString(),
-      depositCheckoutSessionId: session.id,
-      depositPaymentIntentId:
-        typeof session.payment_intent === "string"
-          ? session.payment_intent
-          : session.payment_intent?.id || "",
-      depositAmount: (Number(session.amount_total) || 0) / 100,
-      updatedAt: new Date().toISOString(),
-    };
-
-    await quotes.setJSON(quoteId, updatedQuote);
-
+    const best = payments.reduce((acc, p) => Math.max(acc, RANK[paymentOutcome(p)] || 0), 0);
     return json(200, {
-      ok: true,
-      quote: updatedQuote,
+      ok: isDepositPaid(next),
+      found: payments.length > 0,
+      paymentStatus: Object.keys(RANK).find((k) => RANK[k] === best),
+      ...depositView(next),
     });
   } catch (err) {
     console.error("confirm-deposit-payment failed:", {
+      name: err?.name,
+      status: err?.status,
       message: err?.message,
-      type: err?.type,
-      code: err?.code,
-      raw: err?.raw,
-      stack: err?.stack,
     });
-
-    return json(500, {
+    const notFound = err?.name === "WhopError" && err.status === 404;
+    return json(notFound ? 404 : 502, {
       ok: false,
-      error: err?.message || "Server error",
+      error: notFound ? "Payment not found" : "Could not check the payment with Whop",
     });
   }
 };
