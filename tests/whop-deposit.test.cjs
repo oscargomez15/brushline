@@ -22,12 +22,16 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   const stores = new Map();
   const calls = [];
   const logs = [];
-  function getStore(name) {
+  function getStore(nameOrOpts) {
+    const name = typeof nameOrOpts === "string" ? nameOrOpts : nameOrOpts.name;
     if (!stores.has(name)) stores.set(name, new Map());
     const rows = stores.get(name);
     return {
       get: async (id) => (rows.has(id) ? JSON.parse(JSON.stringify(rows.get(id))) : null),
-      setJSON: async (id, value) => rows.set(id, JSON.parse(JSON.stringify(value))),
+      setJSON: async (id, value, opts) => {
+        if (opts?.onlyIfNew && rows.has(id)) return;
+        rows.set(id, JSON.parse(JSON.stringify(value)));
+      },
     };
   }
   const baseQuote = {
@@ -454,4 +458,89 @@ test("invoice from an unpaid or processing quote has no deposit; an old Stripe-p
   assert.equal(inv.depositPaid, 400);
   assert.equal(inv.balanceDue, 600);
   assert.equal(inv.payments[0].method, "stripe");
+});
+
+// ---------- failed Bank ACH (fails days later, after the customer left) ----------
+const achPayment = (over = {}) => payment({
+  id: "pay_ach1",
+  status: "pending",
+  substatus: "pending",
+  paid_at: null,
+  payment_method_type: "us_bank_account",
+  amount_charged: { amount: "405.00", currency: "usd" },
+  metadata: { quoteId: "q1", type: "quote_deposit", method: "ach", deposit: "400.00", fee: "5.00" },
+  ...over,
+});
+const notifications = (f) => [...(f.stores.get("crm_notification_events") || new Map()).values()];
+
+test("failed Bank ACH: attempt recorded, deposit back to unpaid, Oscar notified once, customer can pay again", async () => {
+  let current = achPayment();
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
+  await f.handler(signed(whEvent("payment.pending", current)));
+  assert.equal(f.quoteNow().depositStatus, "processing");
+  assert.equal(notifications(f).length, 0);
+
+  current = achPayment({ status: "open", substatus: "failed", decline_code: "bank_insufficient_funds", failure_message: "Insufficient funds", last_payment_attempt_at: "2026-12-02T15:00:00Z" });
+  await f.handler(signed(whEvent("payment.failed", current)));
+  const q = f.quoteNow();
+  assert.equal(q.depositStatus, "failed");
+  assert.equal(q.depositPaid, false);
+  assert.equal(q.depositPendingPaymentId, null);
+  assert.deepEqual(q.depositLastFailure, {
+    paymentId: "pay_ach1", method: "ach", status: "open", substatus: "failed", declineCode: "bank_insufficient_funds",
+    reason: "Insufficient funds", amount: 405, at: "2026-12-02T15:00:00.000Z", notify: true,
+  });
+  assert.equal(q.depositFailedAttempts.length, 1);
+  const [n] = notifications(f);
+  assert.equal(n.type, "payment");
+  assert.equal(n.title, "Bank ACH deposit failed");
+  assert.equal(n.detail, "Jane Customer · EST-100 · Insufficient funds · $405.00");
+  assert.equal(n.href, "/crm/estimates/find");
+  assert.equal(n.createdAt, "2026-12-02T15:00:00.000Z");
+  assert.match(n.id, /^[a-f0-9]{64}$/);
+
+  // Whop re-sends the failure (new delivery id): nothing recorded twice, no second alert.
+  await f.handler(signed(whEvent("payment.failed", current)));
+  assert.equal(f.quoteNow().depositFailedAttempts.length, 1);
+  assert.equal(notifications(f).length, 1);
+
+  // The customer can start a new payment.
+  const c = fixture("create-deposit-checkout.js", { quote: f.quoteNow(), whop: { "POST /checkout_configurations": checkoutOk } });
+  assert.equal((await c.handler(post({ id: "q1", t: "secret", method: "card" }))).statusCode, 200);
+});
+
+test("failed Bank ACH without a pending event first, and other decline codes, read as a plain decline", async () => {
+  const failed = achPayment({ status: "void", substatus: "failed", decline_code: "bank_account_closed" });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: failed }) } });
+  await f.handler(signed(whEvent("payment.failed", failed)));
+  assert.equal(f.quoteNow().depositStatus, "failed");
+  assert.equal(f.quoteNow().depositLastFailure.reason, "Payment declined");
+  assert.equal(notifications(f)[0].detail, "Jane Customer · EST-100 · Payment declined · $405.00");
+});
+
+test("a card decline at checkout is recorded but does not alert Oscar", async () => {
+  const declined = payment({ id: "pay_card1", status: "open", substatus: "failed", paid_at: null, decline_code: "generic_decline" });
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: declined }) } });
+  await f.handler(signed(whEvent("payment.failed", declined)));
+  assert.equal(f.quoteNow().depositStatus, "failed");
+  assert.equal(f.quoteNow().depositLastFailure.notify, false);
+  assert.equal(notifications(f).length, 0);
+});
+
+test("an older failure while another payment clears is recorded without touching the deposit or alerting", async () => {
+  const old = payment({ id: "pay_old", status: "open", substatus: "failed", paid_at: null, decline_code: "generic_decline" });
+  const f = fixture("whop-webhook.js", { quote: { depositStatus: "processing", depositPendingPaymentId: "pay_ach9", depositMethod: "ach" }, whop: { "GET /payments/:id": () => ({ body: old }) } });
+  await f.handler(signed(whEvent("payment.failed", old)));
+  assert.equal(f.quoteNow().depositStatus, "processing");
+  assert.equal(f.quoteNow().depositPendingPaymentId, "pay_ach9");
+  assert.equal(f.quoteNow().depositFailedAttempts.length, 1);
+  assert.equal(notifications(f).length, 0);
+});
+
+test("the return check also records a failed Bank ACH and alerts", async () => {
+  const failed = achPayment({ status: "open", substatus: "failed", decline_code: "insufficient_funds" });
+  const f = fixture("confirm-deposit-payment.js", { quote: { depositStatus: "processing", depositPendingPaymentId: "pay_ach1", depositMethod: "ach" }, whop: { "GET /payments/:id": () => ({ body: failed }) } });
+  const r = parse(await f.handler(post({ id: "q1", paymentId: "pay_ach1" })));
+  assert.equal(r.depositStatus, "failed");
+  assert.equal(notifications(f)[0].title, "Bank ACH deposit failed");
 });

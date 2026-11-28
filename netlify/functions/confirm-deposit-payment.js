@@ -6,6 +6,7 @@ const {
   foreignReason,
   applyDepositPayment,
   saveDepositQuote,
+  notifyDepositChange,
   depositView,
 } = require("./_quote-deposit");
 
@@ -105,6 +106,7 @@ exports.handler = async (event) => {
 
     if (next !== quote) {
       await saveDepositQuote(quotes, quotesIndex, next);
+      await notifyDepositChange(quote, next);
     }
 
     const best = payments.reduce((acc, p) => Math.max(acc, RANK[paymentOutcome(p)] || 0), 0);

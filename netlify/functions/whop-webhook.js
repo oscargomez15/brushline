@@ -1,7 +1,7 @@
 const { getStore } = require("@netlify/blobs");
 const { unwrapWebhook } = require("@whop/sdk/helpers");
 const { whopConfig, getPayment } = require("./_whop");
-const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, saveDepositQuote } = require("./_quote-deposit");
+const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, saveDepositQuote, notifyDepositChange } = require("./_quote-deposit");
 
 function json(statusCode, body) {
   return {
@@ -94,6 +94,7 @@ exports.handler = async (event) => {
         const next = applyDepositPayment(quote, payment);
         if (next) {
           await saveDepositQuote(quotes, quotesIndex, next);
+          await notifyDepositChange(quote, next);
           result = "updated";
           const extra = (next.depositExtraPayments || []).length > (quote.depositExtraPayments || []).length;
           if (extra) {

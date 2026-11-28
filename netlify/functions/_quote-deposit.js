@@ -1,6 +1,7 @@
 // Quote deposit state from Whop payments (shared by confirm-deposit-payment and whop-webhook).
 // Whop is the source of truth: every change here comes from a payment read from Whop's API or a verified webhook.
 const { moneyCents } = require("./_whop");
+const { recordNotification } = require("./_crm-notifications");
 
 const DEPOSIT_TYPE = "quote_deposit";
 
@@ -108,20 +109,73 @@ function applyDepositPayment(quote, payment, nowIso = new Date().toISOString()) 
   }
 
   if (outcome === "failed") {
-    // Only the payment we were waiting on can clear "processing"; an older failure never undoes a newer payment.
-    if (quote.depositStatus === "processing" && quote.depositPendingPaymentId !== paymentId) return null;
+    // Every failed attempt is kept (payment id, status, Whop's decline code, reason, time), once per payment.
+    const attempts = Array.isArray(quote.depositFailedAttempts) ? quote.depositFailedAttempts : [];
+    if (attempts.some((a) => a.paymentId === paymentId)) return null;
     if (quote.depositStatus === "failed" && quote.depositLastFailedPaymentId === paymentId) return null;
+    const waitedOn = quote.depositStatus === "processing" && quote.depositPendingPaymentId === paymentId;
+    const charged = moneyCents(payment.amount_charged) ?? moneyCents(payment.total);
+    const attempt = {
+      paymentId,
+      method,
+      status: payment.status || null,
+      substatus: payment.substatus || null,
+      declineCode: payment.decline_code || null,
+      reason: failureReason(payment.decline_code),
+      amount: dollars(charged),
+      at: validIso(payment.last_payment_attempt_at) || validIso(payment.updated_at) || nowIso,
+      // A bank payment fails days later, after the customer has left: Oscar is told (CRM notification).
+      notify: method === "ach" || waitedOn,
+    };
+    const next = { ...quote, depositFailedAttempts: [...attempts, attempt], updatedAt: nowIso };
+    // An older failure never undoes a newer payment that is still clearing.
+    if (quote.depositStatus === "processing" && !waitedOn) return next;
     return {
-      ...quote,
+      ...next,
+      depositPaid: false,
       depositStatus: "failed",
       depositPendingPaymentId: null,
       depositLastFailedPaymentId: paymentId,
-      depositFailedAt: nowIso,
-      updatedAt: nowIso,
+      depositFailedAt: attempt.at,
+      depositLastFailure: attempt,
     };
   }
 
   return null;
+}
+
+// Whop's decline code in plain words (as Pactframe words a bank decline): insufficient funds, else declined.
+function failureReason(code) {
+  return code === "insufficient_funds" || code === "bank_insufficient_funds" ? "Insufficient funds" : "Payment declined";
+}
+
+function validIso(value) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+}
+
+// The CRM notification for a failed deposit payment Oscar must know about (same feed as "Quote approved"), or null.
+function depositFailureNotification(prev, next) {
+  const failure = next?.depositLastFailure;
+  if (!failure || !failure.notify) return null;
+  if ((prev?.depositFailedAttempts || []).some((a) => a.paymentId === failure.paymentId)) return null;
+  const amount = failure.amount != null ? ` · $${Number(failure.amount).toFixed(2)}` : "";
+  return {
+    key: "deposit-failed:" + failure.paymentId,
+    item: {
+      type: "payment",
+      title: failure.method === "ach" ? "Bank ACH deposit failed" : "Deposit payment failed",
+      detail: `${next.clientName || next.customer?.fullName || "Customer"} · ${next.quoteNumber || next.id} · ${failure.reason}${amount}`,
+      createdAt: failure.at,
+      href: "/crm/estimates/find",
+    },
+  };
+}
+
+async function notifyDepositChange(prev, next) {
+  const notice = depositFailureNotification(prev, next);
+  if (!notice) return false;
+  await recordNotification(notice.key, notice.item);
+  return true;
 }
 
 // Saves the quote and mirrors the deposit fields onto its list row (as the Stripe webhook did).
@@ -150,6 +204,9 @@ function depositView(quote) {
 
 module.exports = {
   DEPOSIT_TYPE,
+  failureReason,
+  depositFailureNotification,
+  notifyDepositChange,
   isDepositPaid,
   paymentOutcome,
   foreignReason,
