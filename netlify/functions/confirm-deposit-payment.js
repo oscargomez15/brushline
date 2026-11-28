@@ -88,9 +88,9 @@ exports.handler = async (event) => {
     let payments;
     if (paymentId) {
       const payment = await getPayment(whop, paymentId);
-      const reason = foreignReason(quote, payment);
-      if (reason) {
-        return json(400, { ok: false, error: `Payment ${reason}` });
+      // Another quote's payment (or not a deposit) answers exactly like an unknown payment id: nothing to learn.
+      if (foreignReason(quote, payment)) {
+        return json(404, { ok: false, error: "Payment not found" });
       }
       payments = [payment];
     } else if (isDepositPaid(quote)) {

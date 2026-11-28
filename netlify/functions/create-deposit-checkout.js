@@ -1,6 +1,6 @@
 const { strongStore, updateWithEtag } = require("./_blob-update");
 const { getQuoteNumber } = require("./_quote-number");
-const { whopConfig, createCheckoutConfiguration } = require("./_whop");
+const { whopConfig, createCheckoutConfiguration, safeErrorDetail } = require("./_whop");
 const { DEPOSIT_TYPE, isDepositPaid } = require("./_quote-deposit");
 const { depositCharge } = require("../../src/utils/depositFees");
 
@@ -203,18 +203,17 @@ exports.handler = async (event) => {
       total: charge.total,
     });
   } catch (err) {
+    // Whop's own message is for the server log only (no keys or customer data); the customer gets a plain one.
     console.error("create-deposit-checkout failed:", {
       name: err?.name,
       status: err?.status,
-      message: err?.message,
+      detail: safeErrorDetail(err?.message),
     });
 
     const fromWhop = err?.name === "WhopError";
     return json(fromWhop ? 502 : 500, {
       error: "create-deposit-checkout failed",
-      message: fromWhop
-        ? `We couldn't open the payment page (${err.message}). Please try again.`
-        : "We couldn't open the payment page. Please try again.",
+      message: "We couldn't open the payment page. Please try again.",
     });
   }
 };

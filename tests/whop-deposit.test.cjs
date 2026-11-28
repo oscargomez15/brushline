@@ -298,10 +298,14 @@ test("missing env gives a clear error naming the variables, never the key; Whop 
   }
   const bad = await fixture("create-deposit-checkout.js", { env: { ...ENV, WHOP_ENVIRONMENT: "prod" } }).handler(post({ id: "q1" }));
   assert.match(parse(bad).message, /WHOP_ENVIRONMENT/);
-  const f = fixture("create-deposit-checkout.js", { whop: { "POST /checkout_configurations": () => ({ status: 401, body: { error: { message: "Invalid API key" } } }) } });
+  const f = fixture("create-deposit-checkout.js", { whop: { "POST /checkout_configurations": () => ({ status: 401, body: { error: { message: "Invalid API key apik_test for customer@example.com" } } }) } });
   const res = await f.handler(post({ id: "q1" }));
   assert.equal(res.statusCode, 502);
-  assert.doesNotMatch(res.body, /apik_test/);
+  assert.equal(parse(res).message, "We couldn't open the payment page. Please try again.", "Whop's raw error never reaches the customer");
+  assert.doesNotMatch(res.body, /apik_test|Invalid API key/);
+  const logged = f.logs.find((l) => /create-deposit-checkout failed/.test(String(l[0])));
+  assert.equal(logged[1].status, 401);
+  assert.equal(logged[1].detail, "Invalid API key [secret] for [email]");
   assert.doesNotMatch(JSON.stringify(f.logs), /apik_test|customer@example\.com|Jane/);
   assert.equal(f.quoteNow().depositCheckouts, undefined);
 });
@@ -338,12 +342,18 @@ test("confirm: pending → processing, failed → unchanged-payable, another quo
   assert.equal(r.depositPaid, false);
   assert.equal(r.depositStatus, "failed");
 
+  // Another quote's payment, a non-deposit payment and an unknown id all read the same (no hint the id exists).
   const other = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ metadata: { quoteId: "q2", type: "quote_deposit" } }) }) } });
-  assert.equal((await other.handler(post({ id: "q1", paymentId: "pay_abc" }))).statusCode, 400);
+  const otherRes = await other.handler(post({ id: "q1", paymentId: "pay_abc" }));
+  assert.equal(otherRes.statusCode, 404);
+  assert.deepEqual(parse(otherRes), { ok: false, error: "Payment not found" });
+  assert.doesNotMatch(otherRes.body, /another quote|q2/);
   assert.equal(other.quoteNow().depositPaid, undefined);
 
   const notDeposit = fixture("confirm-deposit-payment.js", { whop: { "GET /payments/:id": () => ({ body: payment({ metadata: { quoteId: "q1" } }) }) } });
-  assert.equal((await notDeposit.handler(post({ id: "q1", paymentId: "pay_abc" }))).statusCode, 400);
+  const nd = await notDeposit.handler(post({ id: "q1", paymentId: "pay_abc" }));
+  assert.equal(nd.statusCode, 404);
+  assert.equal(nd.body, otherRes.body);
 
   assert.equal((await fixture("confirm-deposit-payment.js").handler(post({ id: "q1", paymentId: "../x" }))).statusCode, 400);
   assert.equal((await fixture("confirm-deposit-payment.js").handler(post({ id: "q1", paymentId: "pay_missing" }))).statusCode, 404);

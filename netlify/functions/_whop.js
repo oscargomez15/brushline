@@ -94,6 +94,15 @@ async function whopRequest(cfg, method, path, { body, idempotencyKey, fetchImpl,
   return data || {};
 }
 
+// A Whop error message made safe for server logs: no email addresses, keys, tokens or secrets; short.
+function safeErrorDetail(message) {
+  return String(message || "")
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email]")
+    .replace(/\b(apik|sk|pk|ws|whsec|key|tok)_[A-Za-z0-9_-]+/gi, "[secret]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [secret]")
+    .slice(0, 200);
+}
+
 // A Whop money value (`{ amount: "10.00", … }` on current versions, a number on legacy webhook payloads) in cents.
 function moneyCents(value) {
   if (value == null) return null;
@@ -175,6 +184,7 @@ module.exports = {
   whopConfig,
   whopRequest,
   idempotencyKeyFor,
+  safeErrorDetail,
   moneyCents,
   chargedUsdCents,
   paymentAmounts,
