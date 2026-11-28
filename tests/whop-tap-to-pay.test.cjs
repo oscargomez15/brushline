@@ -804,3 +804,65 @@ test("Whop plan titles stay within 30 characters for real invoice and quote numb
   assert.match(inv.description, /^Invoice INV-20261128-4821: invoice payment \$10\.00 \+ Card processing fee \$0\.68$/);
   assert.match(dep.description, /^Quote EST-112826-6722: deposit \$400\.00/);
 });
+
+// ======================= tipped / taxed taps (Whop "Ask for a tip", tax on top) =======================
+test("tipped tap: recorded at the link amount, the tip stored apart (base = Whop subtotal)", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  // $103.09 link + $15.00 tip: subtotal is the plan price, total/amount_charged include the tip.
+  const p = paymentFor(w, link, { subtotal: usd(10309), total: usd(11809), amount_charged: usd(11809) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", p)).result, "recorded");
+  const inv = w.row("invoices", "inv1");
+  assert.equal(inv.payments.length, 1);
+  const row = inv.payments[0];
+  assert.equal(row.amount, 100);
+  assert.equal(row.method, "whop_tap");
+  assert.equal(row.processingFee, 3.09);
+  assert.equal(row.charged, 118.09);
+  assert.equal(row.tip, 15);
+  assert.equal(row.tax, undefined);
+  assert.equal(inv.balanceDue, 900);
+  const stored = w.row("whop_tap_links", `link/${link.id}`).payments.find((x) => x.paymentId === p.id);
+  assert.deepEqual([stored.chargedCents, stored.tipCents, stored.taxCents], [11809, 1500, 0]);
+});
+
+test("taxed tap: exclusive tax stored as tax; no base from Whop: a charge above the link counts, the extra is the tip", async () => {
+  const w = world();
+  const a = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const taxed = paymentFor(w, a.link, { subtotal: usd(10309), tax_behavior: "exclusive", tax_amount: usd(722), total: usd(11031), amount_charged: usd(11031) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", taxed)).result, "recorded");
+  const r1 = w.row("invoices", "inv1").payments[0];
+  assert.deepEqual([r1.amount, r1.tax, r1.tip, r1.charged], [100, 7.22, undefined, 110.31]);
+  const b = await makeLink(w, { kind: "invoice", id: "inv1", amount: 200 });
+  const noBase = paymentFor(w, b.link, { subtotal: undefined, total: undefined, amount_charged: usd(b.link.totalCents + 500) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", noBase)).result, "recorded");
+  const r2 = w.row("invoices", "inv1").payments[1];
+  assert.deepEqual([r2.amount, r2.tip], [200, 5]);
+});
+
+test("under-paid or discounted tap is never recorded (review), even when Whop's base matches", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const under = paymentFor(w, link, { subtotal: usd(10309), total: usd(10309), amount_charged: usd(9000) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", under)).result, "flagged");
+  const b = await makeLink(w, { kind: "invoice", id: "inv1", amount: 200 });
+  const promo = paymentFor(w, b.link, { promo_code_id: "promo_x", subtotal: usd(b.link.totalCents), total: usd(b.link.totalCents - 1000), amount_charged: usd(b.link.totalCents - 1000) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", promo)).result, "flagged");
+  const c = await makeLink(w, { kind: "invoice", id: "inv1", amount: 300 });
+  const lessNoBase = paymentFor(w, c.link, { subtotal: undefined, total: undefined, amount_charged: usd(c.link.totalCents - 1) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", lessNoBase)).result, "flagged");
+  assert.equal(w.row("invoices", "inv1").payments.length, 0);
+});
+
+test("tipped deposit tap: deposit = link amount, tip and charged total stored on the quote", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "quote", id: "q1" });
+  const p = paymentFor(w, link, { subtotal: usd(link.totalCents), total: usd(link.totalCents + 2000), amount_charged: usd(link.totalCents + 2000) });
+  assert.equal(parse(await deliver(w, "payment.succeeded", p)).result, "recorded");
+  const q = w.row("quotes", "q1");
+  assert.equal(q.depositPaid, true);
+  assert.equal(q.depositAmount, link.amountCents / 100);
+  assert.equal(q.depositStripeChargeTotal, link.totalCents / 100);
+  assert.equal(q.depositTip, 20);
+  assert.equal(q.depositChargedTotal, (link.totalCents + 2000) / 100);
+});

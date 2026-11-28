@@ -8,10 +8,10 @@
 
 const crypto = require("node:crypto");
 const { getStore } = require("@netlify/blobs");
-const { getPayment, planIdOf, chargedUsdCents, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
+const { getPayment, planIdOf, chargedUsdCents, paymentAmounts, WEBHOOK_REQUEST_TIMEOUT_MS } = require("./_whop");
 const { updateWithEtag, strongStore } = require("./_blob-update");
 const { recordNotification } = require("./_crm-notifications");
-const { paymentOutcome, applyDepositPayment, updateDepositQuote, notifyDepositChange, DEPOSIT_TYPE } = require("./_quote-deposit");
+const { paymentOutcome, applyDepositPayment, updateDepositQuote, notifyDepositChange, isDepositPaid, DEPOSIT_TYPE } = require("./_quote-deposit");
 const { invoiceBalanceCents, withPayment, updateInvoiceIndex } = require("./_invoice-payments");
 const { sendPaymentReceipt } = require("./_invoice-receipt");
 
@@ -82,6 +82,31 @@ const FLAG_REASONS = {
   deposit_already_paid: "The deposit was already paid: refund this payment in Whop",
   unmatched: "No Brushline Tap to Pay link matches this payment: check it in Whop",
 };
+
+/**
+ * Did this payment pay the link? A tap can carry a tip (Whop's "Ask for a tip") or tax on top, so the link total is
+ * compared with Whop's pre-tax/tip base (`subtotal`, else `total` less exclusive tax); when Whop gives no base, a
+ * charge of at least the link total counts. Anything less (or a discount) is not. Returns
+ * { ok, chargedCents, tipCents, taxCents }: the link amount is what gets recorded, the extra is kept apart.
+ */
+function tapAmountCheck(link, payment) {
+  const a = paymentAmounts(payment);
+  const charged = a.chargedCents;
+  // Less than the link was charged (or a discount): under-payment, never recorded.
+  if (a.discounted || (charged != null && charged < link.totalCents)) return { ok: false, chargedCents: charged };
+  if (a.baseCents != null) {
+    if (a.baseCents !== link.totalCents) return { ok: false, chargedCents: charged };
+  } else {
+    // No base from Whop: only a USD charge of at least the link total counts (in another currency a tip can't be told
+    // apart from the exchange rate).
+    const ac = payment?.amount_charged;
+    const chargedInUsd = ac != null && (typeof ac !== "object" || !ac.currency || ac.currency === "usd");
+    if (!chargedInUsd || charged == null || charged < link.totalCents) return { ok: false, chargedCents: charged };
+  }
+  const extra = charged != null && charged > link.totalCents ? charged - link.totalCents : 0;
+  const taxCents = Math.min(extra, a.taxCents || 0);
+  return { ok: true, chargedCents: charged ?? link.totalCents, tipCents: extra - taxCents, taxCents };
+}
 
 function notificationFor(link, payment, code) {
   const amount = chargedUsdCents(payment);
@@ -163,7 +188,8 @@ async function handleTapPayment(data, { whop, siteID, token, nowIso = new Date()
 
   // One payment per link: a second tap (or a tap plus a browser payment) is money to give back.
   if (link.recordedPaymentId && link.recordedPaymentId !== paymentId) return flag("link_already_paid");
-  if (chargedUsdCents(payment) !== link.totalCents) return flag("amount_mismatch");
+  const amountCheck = tapAmountCheck(link, payment);
+  if (!amountCheck.ok) return flag("amount_mismatch");
 
   const meta = payment.metadata || {};
   if (meta.expected !== undefined && meta.expected !== null && String(meta.expected) !== String(link.totalCents)) {
@@ -175,12 +201,12 @@ async function handleTapPayment(data, { whop, siteID, token, nowIso = new Date()
 
   const inPerson = isInPerson(payment);
   const result = link.kind === "invoice"
-    ? await recordOnInvoice(link, payment, { inPerson, siteID, token, nowIso, log })
-    : await recordOnQuote(link, payment, { inPerson, siteID, token, nowIso });
+    ? await recordOnInvoice(link, payment, { inPerson, amountCheck, siteID, token, nowIso, log })
+    : await recordOnQuote(link, payment, { inPerson, amountCheck, siteID, token, nowIso });
   if (result !== "recorded") return flag(result);
 
   await save({
-    ...withLinkPayment(link, { paymentId, result: "recorded", inPerson, chargedCents: link.totalCents }, nowIso),
+    ...withLinkPayment(link, { paymentId, result: "recorded", inPerson, chargedCents: amountCheck.chargedCents, tipCents: amountCheck.tipCents, taxCents: amountCheck.taxCents }, nowIso),
     status: "recorded",
     recordedPaymentId: paymentId,
   });
@@ -188,7 +214,13 @@ async function handleTapPayment(data, { whop, siteID, token, nowIso = new Date()
   return "recorded";
 }
 
-async function recordOnInvoice(link, payment, { inPerson, siteID, token, nowIso, log }) {
+// The extra a tap carried above the link (tip, tax) in dollars, as separate fields; nothing when there was none.
+const extrasOf = (check, prefix = "") => ({
+  ...(check?.tipCents ? { [prefix ? `${prefix}Tip` : "tip"]: check.tipCents / 100 } : {}),
+  ...(check?.taxCents ? { [prefix ? `${prefix}Tax` : "tax"]: check.taxCents / 100 } : {}),
+});
+
+async function recordOnInvoice(link, payment, { inPerson, amountCheck, siteID, token, nowIso, log }) {
   const invoices = getStore("invoices", { siteID, token });
   const index = getStore("invoices_index", { siteID, token });
   const paymentId = String(payment.id);
@@ -217,7 +249,9 @@ async function recordOnInvoice(link, payment, { inPerson, siteID, token, nowIso,
       whopPaymentId: paymentId,
       tapLinkId: link.id,
       processingFee: link.feeCents / 100,
-      charged: link.totalCents / 100,
+      // What the card was charged; the invoice is credited the link amount only, a tip/tax is kept apart.
+      charged: (amountCheck?.chargedCents ?? link.totalCents) / 100,
+      ...extrasOf(amountCheck),
     };
     return { value: withPayment(invoice, row, nowIso) };
   });
@@ -234,7 +268,7 @@ async function recordOnInvoice(link, payment, { inPerson, siteID, token, nowIso,
   return "recorded";
 }
 
-async function recordOnQuote(link, payment, { inPerson, siteID, token, nowIso }) {
+async function recordOnQuote(link, payment, { inPerson, amountCheck, siteID, token, nowIso }) {
   const quotes = strongStore("quotes", siteID, token);
   const quotesIndex = strongStore("quotes_index", siteID, token);
   // The deposit amounts come from the server's link record (already matched on plan and amount), never from the
@@ -245,9 +279,14 @@ async function recordOnQuote(link, payment, { inPerson, siteID, token, nowIso })
   };
   const verified = { variantId: link.planId || null, depositCents: link.amountCents, feeCents: link.feeCents, totalCents: link.totalCents };
   // Conditional write on the latest quote (a concurrent online payment or return check is never overwritten).
-  const saved = await updateDepositQuote(quotes, quotesIndex, link.docId, (current) =>
-    applyDepositPayment(current, asDeposit, nowIso, { verified })
-  );
+  const saved = await updateDepositQuote(quotes, quotesIndex, link.docId, (current) => {
+    const next = applyDepositPayment(current, asDeposit, nowIso, { verified });
+    // Paid by this tap: the deposit is the link amount; a tip/tax on top is stored apart.
+    if (next && !isDepositPaid(current) && next.depositWhopPaymentId === String(payment.id)) {
+      return { ...next, ...extrasOf(amountCheck, "deposit"), ...(amountCheck ? { depositChargedTotal: amountCheck.chargedCents / 100 } : {}) };
+    }
+    return next;
+  });
   if (!saved.previous) return "quote_missing";
   if (!saved.changed) return "recorded"; // already this quote's deposit payment
   await notifyDepositChange(saved.previous, saved.value);
@@ -272,5 +311,6 @@ module.exports = {
   planIdOf,
   isInPerson,
   chargedUsdCents,
+  tapAmountCheck,
   handleTapPayment,
 };
