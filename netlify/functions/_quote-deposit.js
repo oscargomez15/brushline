@@ -49,7 +49,9 @@ function applyDepositPayment(quote, payment, nowIso = new Date().toISOString()) 
   const meta = payment.metadata || {};
 
   if (outcome === "paid") {
-    const chargedCents = moneyCents(payment.amount_charged) ?? moneyCents(payment.total);
+    const charged = payment.amount_charged;
+    const chargedInUsd = !charged || typeof charged !== "object" || !charged.currency || charged.currency === "usd";
+    const chargedCents = (chargedInUsd ? moneyCents(charged) : null) ?? moneyCents(payment.total);
     if (isDepositPaid(quote)) {
       if (quote.depositWhopPaymentId === paymentId) return null;
       const extras = Array.isArray(quote.depositExtraPayments) ? quote.depositExtraPayments : [];
