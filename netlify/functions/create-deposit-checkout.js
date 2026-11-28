@@ -1,7 +1,7 @@
 const { getStore } = require("@netlify/blobs");
 const { getQuoteNumber } = require("./_quote-number");
 const { whopConfig, createCheckoutConfiguration } = require("./_whop");
-const { DEPOSIT_TYPE, isDepositPaid } = require("./_quote-deposit");
+const { DEPOSIT_TYPE, isDepositPaid, depositRequiredFor } = require("./_quote-deposit");
 const { depositCharge } = require("../../src/utils/depositFees");
 
 function json(statusCode, body) {
@@ -90,9 +90,8 @@ exports.handler = async (event) => {
       });
     }
 
-    const total = Number(quote.grandTotal || 0);
     const depositPercent = Number(quote.depositPercent || 0.4);
-    const depositRequired = Math.round(total * depositPercent * 100) / 100;
+    const depositRequired = depositRequiredFor(quote);
 
     if (!(depositRequired > 0)) {
       return json(400, { error: "Invalid deposit amount" });

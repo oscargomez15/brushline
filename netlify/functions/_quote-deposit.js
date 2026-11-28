@@ -5,6 +5,13 @@ const { recordNotification } = require("./_crm-notifications");
 
 const DEPOSIT_TYPE = "quote_deposit";
 
+// The deposit the customer owes on an approved quote (grand total × deposit percent, 40% by default), in dollars.
+function depositRequiredFor(quote) {
+  const total = Number(quote?.grandTotal || 0);
+  const depositPercent = Number(quote?.depositPercent || 0.4);
+  return Math.round(total * depositPercent * 100) / 100;
+}
+
 function isDepositPaid(quote) {
   return quote?.depositPaid === true || quote?.depositStatus === "paid";
 }
@@ -22,7 +29,7 @@ function paymentOutcome(payment) {
 
 function paymentMethod(payment) {
   const fromMeta = payment?.metadata?.method;
-  if (fromMeta === "ach" || fromMeta === "card") return fromMeta;
+  if (fromMeta === "ach" || fromMeta === "card" || fromMeta === "tap") return fromMeta;
   const type = payment?.payment_method_type || payment?.payment_instrument?.payment_method_type;
   return type === "us_bank_account" ? "ach" : "card";
 }
@@ -207,6 +214,7 @@ module.exports = {
   failureReason,
   depositFailureNotification,
   notifyDepositChange,
+  depositRequiredFor,
   isDepositPaid,
   paymentOutcome,
   foreignReason,

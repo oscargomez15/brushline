@@ -2,6 +2,7 @@ const { getStore } = require("@netlify/blobs");
 const { unwrapWebhook } = require("@whop/sdk/helpers");
 const { whopConfig, getPayment } = require("./_whop");
 const { DEPOSIT_TYPE, foreignReason, applyDepositPayment, saveDepositQuote, notifyDepositChange } = require("./_quote-deposit");
+const { handleTapPayment } = require("./_tap-to-pay");
 
 function json(statusCode, body) {
   return {
@@ -22,7 +23,7 @@ function lowerHeaders(headers = {}) {
   return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), String(v)]));
 }
 
-// Whop webhook (Standard Webhooks): payment events for quote deposits. Always answers fast; the payment is re-read
+// Whop webhook (Standard Webhooks): payment events for quote deposits and Tap to Pay links. Always answers fast; the payment is re-read
 // from Whop so the stored state follows Whop's current status, whatever order the events arrive in.
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
@@ -62,13 +63,23 @@ exports.handler = async (event) => {
   const data = whEvent?.data && typeof whEvent.data === "object" ? whEvent.data : {};
 
   try {
-    if (!HANDLED.has(type) || data.metadata?.type !== DEPOSIT_TYPE) {
+    if (!HANDLED.has(type)) {
       return json(200, { ok: true, ignored: true });
     }
 
     const seen = getStore("whop_webhook_events", { siteID, token });
     if (deliveryId && (await seen.get(deliveryId, { type: "json" }))) {
       return json(200, { ok: true, duplicate: true });
+    }
+
+    // Tap to Pay links (invoices and quote deposits), recognised by the link's own Whop plan.
+    if (data.metadata?.type !== DEPOSIT_TYPE) {
+      const tapResult = await handleTapPayment(data, { whop, siteID, token });
+      if (tapResult === null) return json(200, { ok: true, ignored: true });
+      if (deliveryId) {
+        await seen.setJSON(deliveryId, { type, paymentId: data.id || null, result: `tap_${tapResult}`, at: new Date().toISOString() });
+      }
+      return json(200, { ok: true, result: tapResult });
     }
 
     const quotes = getStore("quotes", { siteID, token });
