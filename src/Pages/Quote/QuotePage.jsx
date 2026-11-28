@@ -457,17 +457,21 @@ const signatureUrl =
   depositPaidRef.current = depositPaid;
   const depositReturnRef = useRef(false);
 
-  // Back from Whop checkout (?deposit=return): ask the server to re-check the payment with Whop every 3 s for up to
-  // 60 s, until it is paid or processing (the webhook may also have recorded it meanwhile).
+  // Back from Whop checkout (our ?deposit=return, plus the receipt_id=pay_… Whop's hosted checkout appends): ask the
+  // server to re-check the payment with Whop every 3 s for up to 60 s, until it is paid or processing (the webhook may
+  // also have recorded it meanwhile). The server verifies the payment with Whop; the URL is never trusted.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("deposit") !== "return") return;
+    const returnedPayment = [params.get("payment"), params.get("payment_id"), params.get("receipt_id")].find(
+      (v) => /^pay_[A-Za-z0-9]+$/.test(v || "")
+    );
+    if (params.get("deposit") !== "return" && !returnedPayment) return;
     if (!id || !quoteLoaded || depositReturnRef.current) return;
     depositReturnRef.current = true;
 
-    const paymentId = params.get("payment") || params.get("payment_id") || "";
+    const paymentId = returnedPayment || "";
     const clearReturnParams = () => {
-      ["deposit", "payment", "payment_id", "status", "checkout_status"].forEach((key) => params.delete(key));
+      ["deposit", "payment", "payment_id", "receipt_id", "state_id", "status", "checkout_status"].forEach((key) => params.delete(key));
       const nextSearch = params.toString();
       window.history.replaceState({}, "", window.location.pathname + (nextSearch ? `?${nextSearch}` : ""));
     };
