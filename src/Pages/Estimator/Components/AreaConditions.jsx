@@ -2,19 +2,20 @@ import React from "react";
 
 export default function AreaScope({ area, onUpdate }) {
   const noneSelected =
-    !area.paintWalls && !area.paintCeiling && !area.paintDoors && !area.paintBaseboard;
+    !area.paintWalls && !area.paintCeiling && !area.paintDoors && !area.paintBaseboard && !area.paintTrim;
 
   return (
     <div className="surfaces-container">
       {noneSelected && (
         <div className="scope-warning">
-          Select at least one surface (Walls, Ceiling, Doors, or Baseboard).
+          Select at least one surface (Walls, Ceiling, Doors, Baseboard, or Trim).
         </div>
       )}
 
       <h3>Scope</h3>
 
       <div className="options">
+        <label className="scope-option"><input type="checkbox" checked={!!area.paintTrim} onChange={e=>onUpdate("paintTrim",e.target.checked)}/><span>Trim</span></label>
         <label className="scope-option">
           <input
             type="checkbox"

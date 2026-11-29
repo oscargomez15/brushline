@@ -77,6 +77,11 @@ export function computeAreaCalc(area, pricing) {
   const baseboardSqft = baseboardOn ? baseboardLf * baseboardHeightFt : 0;
   const baseboardCost = baseboardOn ? baseboardLf * pricing.baseboardRate : 0;
 
+  const trimLf = area.paintTrim ? parse(area.trimLf) : 0;
+  const trimSqft = trimLf * parse(area.trimWidthIn ?? 3.5) / 12;
+  const trimCost = trimLf * (pricing.trimRate || 0);
+  const trimGallons = area.paintTrim ? Math.ceil(trimSqft / standardCoverageSqftPerGallon) : 0;
+
   // Gallons (ceil up like you do now)
   const wallGallons = wallsOn
     ? Math.ceil(wallSqft / wallCoverageSqftPerGallon)
@@ -101,12 +106,13 @@ export function computeAreaCalc(area, pricing) {
   // Manual add-ons (extra work like drywall, baseboard install, etc.)
   const addonsTotal = (area.addons || []).reduce((sum, a) => sum + parseMoney(a.price), 0);
 
-  const totalCost = wallCost + ceilingCost + doorCost + baseboardCost + addonsTotal;
-  const totalGallons = wallGallons + ceilingGallons + doorGallons + baseboardGallons;
+  const totalCost = wallCost + ceilingCost + doorCost + baseboardCost + trimCost + addonsTotal;
+  const totalGallons = wallGallons + ceilingGallons + doorGallons + baseboardGallons + trimGallons;
   const totalHours = wallHours + ceilingHours;
 
   return {
     id: area.id,
+    trimLf, trimSqft, trimCost, trimGallons,
     wallSqft,
     ceilingSqft,
     wallRate,
@@ -151,6 +157,7 @@ export function computeJobTotals(perArea, paintPricePerGallon) {
 export const parseMoneySafe = parseMoney;
 
 export const EMPTY_CALC = {
+  trimLf: 0, trimSqft: 0, trimCost: 0, trimGallons: 0,
   wallSqft: 0,
   ceilingSqft: 0,
   wallRate: 0,

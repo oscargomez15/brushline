@@ -1,5 +1,9 @@
 import { showNotice } from "../../../Components/CrmDialog";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
+import AreaWizard from "./AreaWizard";
+import { Link } from "react-router-dom";
+import { DEFAULT_RATES } from "../../../utils/productionRates";
+import { requestRates } from "../ProductionRates";
 import SortableAreaCard from "./SortableAreaCard";
 
 import netlifyIdentity from "netlify-identity-widget";
@@ -45,9 +49,10 @@ const WALL_SHEEN_OPTIONS = [
   { label: "Satin", value: "satin" },
 ];
 
+const NO_AREAS = [];
 export const InteriorEstimator = ({
   customer,
-  initialAreas = [],
+  initialAreas = NO_AREAS,
   initialPricing = null,
   initialPaintGrade = null,
   draftData = null,
@@ -60,66 +65,53 @@ export const InteriorEstimator = ({
       () => (initialAreas.length ? initialAreas : draftEstimator.areas || []),
       [draftEstimator.areas, initialAreas]
     );
+    const [rateDefaults,setRateDefaults] = useState(DEFAULT_RATES);
+    const [ratesLoading,setRatesLoading] = useState(true);
+    const [ratesError,setRatesError] = useState('');
+    const [areaDraft,setAreaDraft] = useState(null);
+    useEffect(()=>{let live=true;requestRates().then(data=>{if(live)setRateDefaults(data.rates);}).catch(e=>{if(live)setRatesError(e.message);}).finally(()=>{if(live)setRatesLoading(false);});return()=>{live=false;};},[]);
     const restoredPricing = initialPricing || draftEstimator.pricing || null;
+    const hasSavedPricing = useRef(Boolean(restoredPricing)).current;
     const restoredPaintGrade = initialPaintGrade || draftEstimator.paintGrade || null;
 
     const [wallPricePerSqft, setWallPricePerSqft] = useState(
-      restoredPricing?.wallPricePerSqft || "1.00"
+      restoredPricing?.wallPricePerSqft ?? "1.25"
     );
     const [ceilingPricePerSqft, setCeilingPricePerSqft] = useState(
-      restoredPricing?.ceilingPricePerSqft || "1.25"
+      restoredPricing?.ceilingPricePerSqft ?? "1.25"
     );
     const [doorPrice, setDoorPrice] = useState(
-      restoredPricing?.doorPrice || "100"
+      restoredPricing?.doorPrice ?? "100"
     );
     const [baseboardPricePerLf, setBaseboardPricePerLf] = useState(
-      restoredPricing?.baseboardPricePerLf || "1.25"
+      restoredPricing?.baseboardPricePerLf ?? "1.25"
     );
 
+    const [trimPricePerLf,setTrimPricePerLf] = useState(restoredPricing?.trimPricePerLf ?? DEFAULT_RATES.trimPricePerLf);
     const [paintGrade, setPaintGrade] = useState(
       restoredPaintGrade || "promar200"
     );
-    const [wallSheen, setWallSheen] = useState("satin");
-    const [isColorChange, setIsColorChange] = useState(false);
-    const [materialsMarkupPct, setMaterialsMarkupPct] = useState("20");
+    const [wallSheen, setWallSheen] = useState(restoredPricing?.wallSheen ?? "eggshell");
+    const [isColorChange, setIsColorChange] = useState(restoredPricing?.isColorChange ?? false);
+    const [materialsMarkupPct, setMaterialsMarkupPct] = useState(restoredPricing?.materialsMarkupPct ?? "20");
     const [areas, setAreas] = useState(
       Array.isArray(restoredAreas) ? restoredAreas : []
     );
 
+  // Hydrate once per estimator mount; parent draft echoes must not reset in-progress edits.
+  const ratesInitialized = useRef(Boolean(restoredPricing));
   useEffect(() => {
-    setAreas(Array.isArray(restoredAreas) ? restoredAreas : []);
-
-      if (restoredPricing) {
-        setWallPricePerSqft(restoredPricing.wallPricePerSqft || "1.00");
-        setCeilingPricePerSqft(restoredPricing.ceilingPricePerSqft || "1.25");
-        setDoorPrice(restoredPricing.doorPrice || "100");
-        setBaseboardPricePerLf(restoredPricing.baseboardPricePerLf || "1.25");
-        setIsColorChange(restoredPricing.isColorChange || false);
-        setMaterialsMarkupPct(restoredPricing.materialsMarkupPct || "20");
-        setWallSheen(restoredPricing.wallSheen || "satin");
-      } else {
-        setWallPricePerSqft("1.25");
-        setCeilingPricePerSqft("1.25");
-        setDoorPrice("100");
-        setBaseboardPricePerLf("1.25");
-        setIsColorChange(false);
-        setMaterialsMarkupPct("20");
-        setWallSheen("eggshell");
-      }
-      setIsColorChange(restoredPricing?.isColorChange || false);
-    setPaintGrade(restoredPaintGrade || "promar200");
-  }, [
-    draftData,
-    initialAreas,
-    initialPaintGrade,
-    initialPricing,
-    restoredAreas,
-    restoredPaintGrade,
-    restoredPricing,
-  ]);
+    if (ratesLoading || ratesError || ratesInitialized.current) return;
+    ratesInitialized.current = true;
+    setWallPricePerSqft(rateDefaults.wallPricePerSqft);
+    setCeilingPricePerSqft(rateDefaults.ceilingPricePerSqft);
+    setDoorPrice(rateDefaults.doorPrice);
+    setBaseboardPricePerLf(rateDefaults.baseboardPricePerLf);
+    setTrimPricePerLf(rateDefaults.trimPricePerLf);
+  }, [rateDefaults, ratesLoading, ratesError]);
 
   useEffect(() => {
-    if (!onDraftChange) return;
+    if (!onDraftChange || ratesLoading || (ratesError && !hasSavedPricing)) return;
     const timeout = setTimeout(() => {
       onDraftChange({
         jobType: "interior",
@@ -132,6 +124,7 @@ export const InteriorEstimator = ({
             ceilingPricePerSqft,
             doorPrice,
             baseboardPricePerLf,
+          trimPricePerLf,
             isColorChange,
             materialsMarkupPct,
             wallSheen,
@@ -141,9 +134,9 @@ export const InteriorEstimator = ({
     }, 250);
     return () => clearTimeout(timeout);
   }, [
-    areas, baseboardPricePerLf, ceilingPricePerSqft, customer, doorPrice,
+    areas, trimPricePerLf, baseboardPricePerLf, ceilingPricePerSqft, customer, doorPrice,
     isColorChange, materialsMarkupPct, onDraftChange, paintGrade,
-    wallPricePerSqft, wallSheen,
+    wallPricePerSqft, wallSheen, ratesLoading, ratesError, hasSavedPricing,
   ]);
 
       // Summary collapse
@@ -155,6 +148,10 @@ export const InteriorEstimator = ({
       const createArea = () => ({
         id: uid(),
         name: "",
+        clientLabel: "",
+        paintTrim: false,
+        trimLf: "0",
+        trimWidthIn: "3.5",
         length: "",
         width: "",
         height: "",
@@ -180,7 +177,7 @@ export const InteriorEstimator = ({
       });
     
       const addArea = () => {
-      setAreas((prev) => [...prev, createArea()]);
+      setAreaDraft(createArea());
     };
       const removeArea = (id) => setAreas((prev) => prev.filter((a) => a.id !== id));
       const updateArea = (id, key, value) =>
@@ -197,6 +194,7 @@ export const InteriorEstimator = ({
           ceilingRate: parseFloat(ceilingPricePerSqft) || 0,
           doorRate: parseFloat(doorPrice) || 0,
           baseboardRate: parseFloat(baseboardPricePerLf) || 0,
+          trimRate: parseFloat(trimPricePerLf) || 0,
           paintCoverageSqftPerGallon: isColorChange ? 175 : 350,
           isColorChange,
         }),
@@ -205,6 +203,7 @@ export const InteriorEstimator = ({
           ceilingPricePerSqft,
           doorPrice,
           baseboardPricePerLf,
+          trimPricePerLf,
           isColorChange,
         ]
       );
@@ -261,6 +260,7 @@ function detectPackageKey(areas) {
   const hasBaseboards = areas.some((a) => a.paintBaseboard);
   const hasDoors = areas.some((a) => a.paintDoors);
 
+  if (areas.some(a=>a.paintTrim)) return "custom";
   if (hasWalls && hasCeilings && hasBaseboards && hasDoors) return "full";
   if (hasWalls && hasCeilings && !hasBaseboards && !hasDoors) return "walls_ceilings";
   if (hasWalls && !hasCeilings && !hasBaseboards && !hasDoors) return "walls_only";
@@ -271,10 +271,10 @@ function detectPackageKey(areas) {
   const applyPackageToAreas = (areas, key) => {
     return areas.map((a) => {
       if (key === "walls_only") {
-        return { ...a, paintWalls: true, paintCeiling: false, paintBaseboard: false, paintDoors: false };
+        return { ...a, paintWalls: true, paintCeiling: false, paintBaseboard: false, paintDoors: false, paintTrim: false };
       }
       if (key === "walls_ceilings") {
-        return { ...a, paintWalls: true, paintCeiling: true, paintBaseboard: false, paintDoors: false };
+        return { ...a, paintWalls: true, paintCeiling: true, paintBaseboard: false, paintDoors: false, paintTrim: false };
       }
       // full
       return { ...a, paintWalls: true, paintCeiling: true, paintBaseboard: true, paintDoors: true };
@@ -293,7 +293,7 @@ function detectPackageKey(areas) {
 
   const buildScopeItems = (areas) => {
     return areas.map((a, idx) => {
-      const areaName = (a.name || "").trim() || `Area ${idx + 1}`;
+      const areaName = a.clientLabel?.trim() ? a.clientLabel : (a.name || "").trim() || `Area ${idx + 1}`;
 
       const scope = [];
 
@@ -301,6 +301,7 @@ function detectPackageKey(areas) {
       if (a.paintCeiling) scope.push("Ceilings");
       if (a.paintDoors) scope.push("Doors");
       if (a.paintBaseboard) scope.push("Baseboards");
+      if (a.paintTrim) scope.push("Trim");
 
       const extras = (a.addons || [])
       .filter(x => (x.label || "").trim())
@@ -337,7 +338,7 @@ function detectPackageKey(areas) {
   const packageDefs = [
     { key: "walls_only", label: "Walls Only" },
     { key: "walls_ceilings", label: "Walls + Ceilings" },
-    { key: "full", label: "Walls + Ceilings + Baseboards + Doors" },
+    { key: "full", label: areas.some(a=>a.paintTrim) ? "Walls + Ceilings + Baseboards + Doors + Trim" : "Walls + Ceilings + Baseboards + Doors" },
   ];
 
   const scopePackages = packageDefs.map((p) => {
@@ -381,6 +382,7 @@ function detectPackageKey(areas) {
           ceilingPricePerSqft,
           doorPrice,
           baseboardPricePerLf,
+          trimPricePerLf,
           isColorChange,
           materialsMarkupPct,
           wallSheen,
@@ -440,57 +442,16 @@ function detectPackageKey(areas) {
   return (
     <div>
     <h1>Interior Estimator</h1>
+    {areaDraft && <AreaWizard initialArea={areaDraft} onClose={()=>setAreaDraft(null)} onSave={area=>{setAreas(previous=>[...previous,area]);setAreaDraft(null);}} />}
                 <p>This tool is to be used exclusively by Authorized Employees.</p>
     
                 <div className="price-inputs">
-                <h2>Price</h2>
-                <p>Price set is standard rate. Price will change based on some of the conditions.</p>
+                <h2>Paint & materials</h2>
+                <p>Surface prices are managed in <Link to="/crm/production-rates">Production Rates</Link>. Existing estimates keep their saved rates.</p>
+                {ratesLoading && <p role="status">Loading production rates…</p>}
+                {ratesError && <p role="alert">{ratesError} Refresh the page to retry loading rates. Existing saved estimates retain their pricing.</p>}
     
                 <div className="price-input-items">
-                    <label>
-                    <span>Wall ($)</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        className="dim-input"
-                        value={wallPricePerSqft}
-                        onChange={(e) => setWallPricePerSqft(e.target.value)}
-                    />
-                    </label>
-    
-                    <label>
-                    <span>Ceiling ($)</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        className="dim-input"
-                        value={ceilingPricePerSqft}
-                        onChange={(e) => setCeilingPricePerSqft(e.target.value)}
-                    />
-                    </label>
-    
-                    <label>
-                    <span>Baseboard ($/LF)</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        className="dim-input"
-                        value={baseboardPricePerLf}
-                        onChange={(e) => setBaseboardPricePerLf(e.target.value)}
-                    />
-                    </label>
-    
-                    <label>
-                    <span>Door Price ($)</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        className="dim-input"
-                        value={doorPrice}
-                        onChange={(e) => setDoorPrice(e.target.value)}
-                    />
-                    </label>
-    
                     <label>
                     <span>Paint Grade (SW)</span>
                     <select
@@ -582,7 +543,7 @@ function detectPackageKey(areas) {
                 </SortableContext>
                 </DndContext>
     
-                <button type="button" onClick={addArea} className="add-area-btn add">
+                <button type="button" onClick={addArea} disabled={ratesLoading || Boolean(ratesError && !hasSavedPricing)} className="add-area-btn add">
                 + Add Area
                 </button>
     
@@ -599,7 +560,7 @@ function detectPackageKey(areas) {
                 fmtHours={fmtHours}
               />
             </form>
-            <button type="button" className="generate-btn add" onClick={handleGenerateQuote}>
+            <button type="button" className="generate-btn add" disabled={ratesLoading || Boolean(ratesError && !hasSavedPricing)} onClick={handleGenerateQuote}>
             Generate Client Quote
             </button>
     </div>

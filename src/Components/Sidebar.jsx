@@ -126,6 +126,7 @@ export default function Sidebar() {
           />
 
 
+          <NavItem to="/crm/production-rates" label="Production Rates" icon={<FiSettings />} collapsed={collapsed} />
           <NavItem to="/crm/jobs/pipeline" label="Jobs" icon={<FiTool />} collapsed={collapsed} />
           <NavItem to="/crm/metrics" label="Metrics" icon={<FiBarChart2 />} collapsed={collapsed} />
 
@@ -206,6 +207,7 @@ export default function Sidebar() {
         <span className="crm-mobile-icon"><FiHome /></span>
       </NavLink>
 
+      <NavLink to="/crm/production-rates" className={({ isActive }) => `crm-mobile-link ${isActive ? "active" : ""}`} aria-label="Production Rates"><span className="crm-mobile-icon"><FiSettings /></span></NavLink>
       <NavLink to="/crm/jobs/pipeline" className={({ isActive }) => `crm-mobile-link ${isActive ? "active" : ""}`} aria-label="Jobs"><span className="crm-mobile-icon"><FiTool /></span></NavLink>
       <NavLink to="/crm/metrics" className={({ isActive }) => `crm-mobile-link ${isActive ? "active" : ""}`} aria-label="Metrics" onClick={() => setMobileMenu(null)}><span className="crm-mobile-icon"><FiBarChart2 /></span></NavLink>
 

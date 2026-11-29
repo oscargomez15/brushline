@@ -1,0 +1,4 @@
+const DEFAULT_RATES={wallPricePerSqft:'1.25',ceilingPricePerSqft:'1.25',baseboardPricePerLf:'1.25',doorPrice:'100',trimPricePerLf:'1.25'};
+const RATE_FIELDS=[['wallPricePerSqft','Walls','$/sq ft'],['ceilingPricePerSqft','Ceilings','$/sq ft'],['baseboardPricePerLf','Baseboards','$/linear ft'],['doorPrice','Doors','$/door'],['trimPricePerLf','Trim','$/linear ft']];
+function validateRates(input){const rates={};for(const [key] of RATE_FIELDS){const value=input?.[key];if(typeof value!=='string'&&typeof value!=='number')throw Error('Enter a rate for every surface.');if(!/^\d+(\.\d{1,2})?$/.test(String(value))||!Number.isFinite(Number(value))||Number(value)>10000)throw Error('Rates must be between 0 and 10,000, with up to two decimal places.');rates[key]=String(value);}return rates;}
+module.exports={DEFAULT_RATES,RATE_FIELDS,validateRates};

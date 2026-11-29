@@ -37,7 +37,7 @@ const removeAddon = (addonId) => {
     <div className={`area-card ${area.collapsed ? "is-collapsed" : ""}`}>
       <div className="area-card-header">
         <div className="area-card-title">
-          <div className="area-name">{area.name || "Unnamed Area"}</div>
+          <div className="area-name">{area.clientLabel || area.name || "Unnamed Area"}</div>
 
           <div className="area-sub">
             {area.paintWalls && (
@@ -99,6 +99,7 @@ const removeAddon = (addonId) => {
             </select>
           </div>
 
+          <label>Client-facing label<input className="dim-input" maxLength={150} value={area.clientLabel ?? area.name ?? ""} onChange={e=>onUpdate("clientLabel",e.target.value)} /></label>
           <AreaConditions area={area} calc={calc} onUpdate={onUpdate} />
 
           <div className="area-calc-body">

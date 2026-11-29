@@ -92,6 +92,7 @@ export default function AreaMeasurements({
         </div>
       )}
 
+      {area.paintTrim && <div className="measurements-row"><DimInput label="Trim length (LF)" value={area.trimLf ?? ""} onChange={v=>onUpdate("trimLf",v)}/><DimInput label="Trim width (in)" value={area.trimWidthIn ?? "3.5"} onChange={v=>onUpdate("trimWidthIn",v)}/></div>}
       {showBaseboardInputs&& (
         <div className="baseboard-container">
           <h3>Baseboard</h3>

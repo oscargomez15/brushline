@@ -1,0 +1,11 @@
+import React,{useEffect,useState} from 'react';
+import netlifyIdentity from 'netlify-identity-widget';
+import {RATE_FIELDS,validateRates} from '../../utils/productionRates';
+import '../../Styling/AreaWizard.css';
+export async function requestRates(body){const token=await netlifyIdentity.currentUser()?.jwt();if(!token)throw Error('Please log in first.');const response=await fetch('/.netlify/functions/production-rates',{method:body?'POST':'GET',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const result=await response.json();if(!response.ok)throw Error(result.error||'Unable to load rates.');return result;}
+export default function ProductionRates(){const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ async function load(){setBusy(true);setError('');try{setData(await requestRates());}catch(e){setError(e.message);}finally{setBusy(false);}}
+ useEffect(()=>{load();},[]);
+ async function save(e){e.preventDefault();setError('');setMessage('');let rates;try{rates=validateRates(data.rates);}catch(e){setError(e.message);return;}setBusy(true);try{setData(await requestRates({rates,revision:data.revision}));setMessage('Production rates saved for new interior estimates.');}catch(e){setError(e.message);}finally{setBusy(false);}}
+ return <main className="production-rates"><h1>Production Rates</h1><p>Interior painting prices by surface. These rates apply to new detailed estimates; saved estimates and drafts keep their own rates.</p><p>These are selling prices per unit. Labor productivity and more advanced pricing can be added later.</p><button type="button" onClick={load} disabled={busy}>Refresh rates</button>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{data?<form onSubmit={save}><fieldset disabled={busy}>{RATE_FIELDS.map(([key,label,unit])=><label key={key}>{label} ({unit})<input required type="number" min="0" max="10000" step="0.01" value={data.rates[key]} onChange={e=>setData({...data,rates:{...data.rates,[key]:e.target.value}})}/></label>)}</fieldset><button disabled={busy} type="submit">{busy?'Saving…':'Save rates'}</button></form>:<p>Loading production rates…</p>}</main>;
+}
