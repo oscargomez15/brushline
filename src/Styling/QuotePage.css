@@ -2068,3 +2068,46 @@ button {
 
 .quote-expiration-notice { margin: 20px 0; padding: 18px 22px; border: 1px solid #fcd34d; border-radius: 12px; background: #fffbeb; color: #92400e; line-height: 1.6; }
 .quote-expiration-notice strong { display: block; }
+
+/* Failed Bank ACH deposit: short note in the sticky footer and the payment modal */
+.pkg-footer.has-note {
+  flex-wrap: wrap;
+}
+
+.pkg-footer-note {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fecaca;
+}
+
+.payment-failed-note {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+}
+
+/* Phones and tablets: the footer is a grid that is already as tall as it can be at the top of the page, so the note
+   goes under the package total (unused space in the left column) instead of adding a row. */
+.pkg-footer-note-compact {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .pkg-footer.has-note > .pkg-footer-note {
+    display: none;
+  }
+
+  .pkg-footer-note-compact {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #fecaca;
+  }
+}

@@ -30,7 +30,11 @@ test("quote views keep a stable notification separate from approval", () => {
 
 test("tracking validates access and preserves the first view across visits", async () => {
   let quote = { id: "q", viewToken: "secret", clientName: "Client", quoteNumber: "Q-2" }, index = {};
-  const sandbox = { exports: {}, console, process: { env: { NETLIFY_SITE_ID: "site", NETLIFY_AUTH_TOKEN: "token" } }, require: name => name === "crypto" ? crypto : { getStore: name => ({ get: async () => name === "quotes" ? quote : index, setJSON: async (id, value) => { if (name === "quotes") quote = value; else index = value; } }) } };
+  const blobs = { getStore: opts => { const name = typeof opts === "string" ? opts : opts.name; return { get: async () => name === "quotes" ? quote : index, setJSON: async (id, value) => { if (name === "quotes") quote = value; else index = value; }, set: async (id, text) => { if (name === "quotes") quote = JSON.parse(text); else index = JSON.parse(text); return { modified: true }; } }; } };
+  // The shared conditional-write helper runs for real over this store.
+  const blobUpdate = { exports: {} };
+  vm.runInNewContext(fs.readFileSync("netlify/functions/_blob-update.js", "utf8"), { module: blobUpdate, require: () => blobs });
+  const sandbox = { exports: {}, console, process: { env: { NETLIFY_SITE_ID: "site", NETLIFY_AUTH_TOKEN: "token" } }, require: name => name === "crypto" ? crypto : name === "./_blob-update" ? blobUpdate.exports : blobs };
   vm.runInNewContext(fs.readFileSync("netlify/functions/track-quote-view.js", "utf8"), sandbox);
   const run = token => sandbox.exports.handler({ httpMethod: "POST", body: JSON.stringify({ id: "q", t: token }), headers: { "user-agent": "test" } });
   assert.equal((await run("invalid")).statusCode, 403);

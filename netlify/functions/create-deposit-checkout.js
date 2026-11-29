@@ -1,6 +1,8 @@
-const Stripe = require("stripe");
-const { getStore } = require("@netlify/blobs");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 const { getQuoteNumber } = require("./_quote-number");
+const { whopConfig, createCheckoutConfiguration, safeErrorDetail } = require("./_whop");
+const { DEPOSIT_TYPE, isDepositPaid } = require("./_quote-deposit");
+const { depositCharge } = require("../../src/utils/depositFees");
 
 function json(statusCode, body) {
   return {
@@ -14,41 +16,38 @@ function safeStr(v) {
   return (v || "").toString().trim();
 }
 
+const { whopTitle } = require("./_whop");
+
+// Card checkout: card plus the card wallets. Bank transfer checkout: US ACH only. No financing on either.
+const PAYMENT_METHODS = {
+  card: { enabled: ["card", "apple_pay", "google_pay"], disabled: [], include_platform_defaults: false },
+  ach: { enabled: ["us_bank_account"], disabled: [], include_platform_defaults: false },
+};
+
+const money = (cents) => (cents / 100).toFixed(2);
+
 exports.handler = async (event) => {
   try {
-    console.log("create-deposit-checkout called", {
-      method: event.httpMethod,
-      hasBody: !!event.body,
-    });
-
     if (event.httpMethod !== "POST") {
       return json(405, { error: "Method not allowed" });
     }
 
-    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const whop = whopConfig();
     const siteID = process.env.NETLIFY_SITE_ID;
     const token = process.env.NETLIFY_AUTH_TOKEN;
     const publicSiteUrl = safeStr(process.env.PUBLIC_SITE_URL).replace(/^["']|["']$/g, "");
 
-    console.log("env check", {
-      hasStripeKey: !!stripeKey,
-      hasSiteID: !!siteID,
-      hasToken: !!token,
-      publicSiteUrl,
-    });
-
-    if (!stripeKey || !siteID || !token || !publicSiteUrl) {
+    const missing = [...whop.missing];
+    if (!siteID) missing.push("NETLIFY_SITE_ID");
+    if (!token) missing.push("NETLIFY_AUTH_TOKEN");
+    if (!/^https:\/\//.test(publicSiteUrl)) missing.push("PUBLIC_SITE_URL");
+    if (missing.length) {
+      console.error("create-deposit-checkout: missing or invalid env", missing);
       return json(500, {
-        error: "Missing required environment variables",
-        hasStripeKey: !!stripeKey,
-        hasSiteID: !!siteID,
-        hasToken: !!token,
-        hasPublicSiteUrl: !!publicSiteUrl,
+        error: "Online payments are not configured",
+        message: `Online payments are not set up yet (check ${missing.join(", ")}).`,
       });
     }
-
-    const stripe = new Stripe(stripeKey);
-    const quotes = getStore("quotes", { siteID, token });
 
     let parsed;
     try {
@@ -57,25 +56,19 @@ exports.handler = async (event) => {
       return json(400, { error: "Invalid JSON body" });
     }
 
-    const { id, t } = parsed;
-    const quoteId = safeStr(id);
-    const publicToken = safeStr(t);
-
-    console.log("request body parsed", { quoteId, t: publicToken });
+    const quoteId = safeStr(parsed.id);
+    const publicToken = safeStr(parsed.t);
+    const method = safeStr(parsed.method) || "card";
 
     if (!quoteId) {
       return json(400, { error: "Missing quote id" });
     }
+    if (!PAYMENT_METHODS[method]) {
+      return json(400, { error: "Invalid payment method" });
+    }
 
+    const quotes = strongStore("quotes", siteID, token);
     const quote = await quotes.get(quoteId, { type: "json" });
-
-    console.log("quote loaded", {
-      found: !!quote,
-      status: quote?.status,
-      grandTotal: quote?.grandTotal,
-      depositPaid: quote?.depositPaid,
-      email: quote?.email,
-    });
 
     if (!quote) {
       return json(404, { error: "Quote not found" });
@@ -88,140 +81,139 @@ exports.handler = async (event) => {
       });
     }
 
-    if (quote.depositPaid === true || quote.depositStatus === "paid") {
+    if (isDepositPaid(quote)) {
       return json(400, { error: "Deposit already paid" });
     }
 
-  const total = Number(quote.grandTotal || 0);
-  const depositPercent = Number(quote.depositPercent || 0.4);
-  const depositRequired = Math.round(total * depositPercent * 100) / 100;
-
-  // Stripe processing fee (3.5%)
-  const feePercent = 0.035;
-  const processingFee = Math.round(depositRequired * feePercent * 100) / 100;
-
-  // Total charged to customer
-  const stripeChargeTotal =
-    Math.round((depositRequired + processingFee) * 100) / 100;
-
-    console.log("deposit calc", {
-      total,
-      depositPercent,
-      depositRequired,
-    });
-
-    if (!(depositRequired > 0)) {
-      return json(400, {
-        error: "Invalid deposit amount",
-        total,
-        depositPercent,
-        depositRequired,
+    if (quote.depositStatus === "processing") {
+      return json(409, {
+        error: "A deposit payment is already processing",
+        message: "Your deposit payment is already processing. We'll update this page when it clears.",
       });
     }
 
-    const customerName =
-      safeStr(quote.clientName) ||
-      `${safeStr(quote.customer?.firstName)} ${safeStr(quote.customer?.lastName)}`.trim() ||
-      "Customer";
+    const total = Number(quote.grandTotal || 0);
+    const depositPercent = Number(quote.depositPercent || 0.4);
+    const depositRequired = Math.round(total * depositPercent * 100) / 100;
 
+    if (!(depositRequired > 0)) {
+      return json(400, { error: "Invalid deposit amount" });
+    }
+
+    const charge = depositCharge(depositRequired, method);
+    const checkouts = quote.depositCheckouts && typeof quote.depositCheckouts === "object" ? quote.depositCheckouts : {};
+    const existing = checkouts[method];
+
+    // Same method and amount: reuse the checkout already created (double clicks, two tabs, reopening the modal). Only
+    // when it was made in the same Whop environment and account: a sandbox link never reaches a production customer.
+    if (
+      existing?.url &&
+      existing.totalCents === charge.totalCents &&
+      existing.depositCents === charge.depositCents &&
+      existing.environment === whop.environment &&
+      existing.accountId === whop.accountId
+    ) {
+      return json(200, {
+        ok: true,
+        url: existing.url,
+        reused: true,
+        method,
+        depositRequired: charge.deposit,
+        processingFee: charge.fee,
+        total: charge.total,
+      });
+    }
+
+    const quoteNumber = getQuoteNumber(quote);
     const baseUrl = publicSiteUrl.replace(/\/$/, "");
+    const redirectUrl =
+      `${baseUrl}/quote/${encodeURIComponent(quoteId)}?deposit=return` +
+      (publicToken ? `&t=${encodeURIComponent(publicToken)}` : "");
 
-    const successUrl =
-      `${baseUrl}/quote/${encodeURIComponent(quoteId)}` +
-      `?deposit=success` +
-      `${publicToken ? `&t=${encodeURIComponent(publicToken)}` : ""}` +
-      `&session_id={CHECKOUT_SESSION_ID}`;
-
-    const cancelUrl =
-      `${baseUrl}/quote/${encodeURIComponent(quoteId)}` +
-      `?deposit=cancel` +
-      `${publicToken ? `&t=${encodeURIComponent(publicToken)}` : ""}`;
-
-    console.log("Stripe redirect URLs:", {
-      baseUrl,
-      successUrl: successUrl.toString(),
-      cancelUrl: cancelUrl.toString(),
-    });
-
-    console.log("creating stripe session", {
-      successUrl: successUrl.toString(),
-      cancelUrl: cancelUrl.toString(),
-      customerName,
-    });
-
-    const session = await stripe.checkout.sessions.create({
+    const feeLabel = method === "ach" ? "Bank ACH fee" : "Card processing fee";
+    const body = {
+      account_id: whop.accountId,
       mode: "payment",
-      success_url: successUrl.toString(),
-      cancel_url: cancelUrl.toString(),
-      customer_email: safeStr(quote.email) || undefined,
-
+      variant: {
+        billing_type: "one_time",
+        initial_price: charge.total,
+        currency: "usd",
+        // Whop caps plan titles at 30 characters: the quote number goes in the title, the detail in the description.
+        title: whopTitle(`Deposit ${quoteNumber}`),
+        description: `Quote ${quoteNumber} deposit $${money(charge.depositCents)} + ${feeLabel} $${money(charge.feeCents)}`,
+        visibility: "hidden",
+      },
       metadata: {
         quoteId,
-        token: publicToken,
-        type: "deposit_checkout",
+        type: DEPOSIT_TYPE,
+        method,
+        deposit: money(charge.depositCents),
+        fee: money(charge.feeCents),
       },
+      redirect_url: redirectUrl,
+      payment_method_configuration: PAYMENT_METHODS[method],
+    };
 
-      payment_intent_data: {
-        description: `Deposit for quote ${getQuoteNumber(quote)} - ${customerName}`,
-        metadata: {
-          quoteId,
-          token: publicToken,
-          type: "quote_deposit",
-        },
-      },
+    const config = await createCheckoutConfiguration(
+      whop,
+      body,
+      `quote-deposit:${quoteId}:${method}:${charge.totalCents}:${charge.depositCents}`
+    );
 
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "usd",
-            unit_amount: Math.round(stripeChargeTotal * 100),
-            product_data: {
-              name: `Deposit for Quote ${getQuoteNumber(quote)}`,
-              description: `Deposit $ ${depositRequired.toFixed(
-                2
-              )} + Card processing fee $ ${processingFee.toFixed(2)}`,
+    const purchaseUrl = safeStr(config.purchase_url);
+    if (!config.id || !purchaseUrl) {
+      throw new Error("Whop returned no checkout link");
+    }
+
+    const now = new Date().toISOString();
+    // Conditional write on the latest quote, so a webhook that lands meanwhile isn't overwritten.
+    await updateWithEtag(quotes, quoteId, (current) => {
+      if (!current) return null;
+      return {
+        value: {
+          ...current,
+          depositPercent,
+          depositRequired: charge.deposit,
+          depositCheckoutConfigId: config.id,
+          depositCheckouts: {
+            ...(current.depositCheckouts || {}),
+            [method]: {
+              id: config.id,
+              url: purchaseUrl,
+              variantId: config.variant?.id || config.plan?.id || null,
+              depositCents: charge.depositCents,
+              feeCents: charge.feeCents,
+              totalCents: charge.totalCents,
+              environment: whop.environment,
+              accountId: whop.accountId,
+              createdAt: now,
             },
           },
+          updatedAt: now,
         },
-      ],
-    });
-
-    console.log("stripe session created", {
-      sessionId: session.id,
-      hasUrl: !!session.url,
-    });
-
-    await quotes.setJSON(quoteId, {
-      ...quote,
-      depositPercent,
-      depositRequired,
-      depositProcessingFee: processingFee,
-      depositStripeChargeTotal: stripeChargeTotal,
-      depositCheckoutSessionId: session.id,
-      updatedAt: new Date().toISOString(),
+      };
     });
 
     return json(200, {
       ok: true,
-      url: session.url,
-      sessionId: session.id,
-      depositRequired,
+      url: purchaseUrl,
+      method,
+      depositRequired: charge.deposit,
+      processingFee: charge.fee,
+      total: charge.total,
     });
   } catch (err) {
+    // Whop's own message is for the server log only (no keys or customer data); the customer gets a plain one.
     console.error("create-deposit-checkout failed:", {
-      message: err?.message,
-      type: err?.type,
-      code: err?.code,
-      raw: err?.raw,
-      stack: err?.stack,
+      name: err?.name,
+      status: err?.status,
+      detail: safeErrorDetail(err?.message),
     });
 
-    return json(500, {
+    const fromWhop = err?.name === "WhopError";
+    return json(fromWhop ? 502 : 500, {
       error: "create-deposit-checkout failed",
-      message: err?.message || String(err),
-      type: err?.type || null,
-      code: err?.code || null,
+      message: "We couldn't open the payment page. Please try again.",
     });
   }
 };

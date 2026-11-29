@@ -48,6 +48,8 @@ function prettyMethod(method) {
     zelle: "Zelle",
     card: "Card",
     stripe: "Stripe",
+    whop: "Whop",
+    whop_ach: "Whop (Bank ACH)",
     bank_transfer: "Bank transfer",
     other: "Other",
   };
@@ -221,7 +223,7 @@ exports.handler = async (event, context) => {
       return json(400, { error: "Payment amount must be greater than 0" });
     }
 
-    const allowedMethods = ["cash", "check", "zelle", "card", "stripe", "bank_transfer", "other"];
+    const allowedMethods = ["cash", "check", "zelle", "card", "whop", "stripe", "bank_transfer", "other"];
     if (!method || !allowedMethods.includes(method)) {
       return json(400, { error: "Invalid payment method" });
     }

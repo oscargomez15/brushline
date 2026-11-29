@@ -499,7 +499,7 @@ export default function FindInvoices() {
                     <option value="check">Check</option>
                     <option value="zelle">Zelle</option>
                     <option value="card">Card</option>
-                    <option value="stripe">Stripe</option>
+                    <option value="whop">Whop</option>
                     <option value="bank_transfer">Bank Transfer</option>
                     <option value="other">Other</option>
                     </select>

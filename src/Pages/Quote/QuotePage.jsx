@@ -1,4 +1,5 @@
 import { quoteExpiration } from "../../utils/quoteExpiration";
+import { depositCharge } from "../../utils/depositFees";
 import CrmModal from "../../Components/CrmModal";
 import { showNotice } from "../../Components/CrmDialog";
 import React, {useRef, useState, useEffect, useCallback } from "react";
@@ -143,6 +144,7 @@ export default function QuotePage() {
   const [selectingPackage, setSelectingPackage] = useState(false);
   const [togglingLineIndex, setTogglingLineIndex] = useState(null);
   const [startingDeposit, setStartingDeposit] = useState(false);
+  const [confirmingDeposit, setConfirmingDeposit] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [photoPreview, setPhotoPreview] = useState(null);
   const isApproved = quote?.status === "approved";
@@ -256,14 +258,14 @@ const signatureUrl =
     }
   };
 
-    const handleStartStripeDeposit = async () => {
+  const handleStartDeposit = async (method) => {
     try {
-      setStartingDeposit(true);
+      setStartingDeposit(method);
 
       const res = await fetch("/.netlify/functions/create-deposit-checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, t: t || "" }),
+        body: JSON.stringify({ id, t: t || "", method }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -275,12 +277,11 @@ const signatureUrl =
         );
       }
 
-      if (!data?.url) throw new Error("Missing Stripe checkout URL");
+      if (!data?.url) throw new Error("Missing Whop checkout URL");
 
       window.location.href = data.url;
     } catch (e) {
       showNotice(e.message);
-    } finally {
       setStartingDeposit(false);
     }
   };
@@ -456,65 +457,96 @@ const signatureUrl =
   const depositPaid =
   quote?.depositPaid === true || quote?.depositStatus === "paid";
 
+  const depositProcessing = !depositPaid && quote?.depositStatus === "processing";
+  // A Bank ACH payment that failed days later: tell the customer when they come back, and let them pay again.
+  const lastDepositFailure = quote?.depositLastFailure;
+  const bankPaymentFailed =
+    !depositPaid && quote?.depositStatus === "failed" && lastDepositFailure?.method === "ach";
+  const bankPaymentFailedText = `Your last bank payment didn't go through${
+    lastDepositFailure?.reason === "Insufficient funds" ? " (insufficient funds)" : ""
+  }. You can pay again.`;
+  const quoteLoaded = Boolean(quote);
+  const depositPaidRef = useRef(depositPaid);
+  depositPaidRef.current = depositPaid;
+  const depositReturnRef = useRef(false);
+
+  // Back from Whop checkout (our ?deposit=return, plus the receipt_id=pay_… Whop's hosted checkout appends): ask the
+  // server to re-check the payment with Whop every 3 s for up to 60 s, until it is paid or processing (the webhook may
+  // also have recorded it meanwhile). The server verifies the payment with Whop; the URL is never trusted.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const deposit = params.get("deposit");
-    const sessionId = params.get("session_id");
+    const returnedPayment = [params.get("payment"), params.get("payment_id"), params.get("receipt_id")].find(
+      (v) => /^pay_[A-Za-z0-9]+$/.test(v || "")
+    );
+    if (params.get("deposit") !== "return" && !returnedPayment) return;
+    if (!id || !quoteLoaded || depositReturnRef.current) return;
+    depositReturnRef.current = true;
 
-    if (deposit !== "success") return;
-    if (!sessionId || sessionId === "{CHECKOUT_SESSION_ID}") return;
-    if (!id) return;
-    if (!quote) return;
-    if (depositPaid) return;
-
-    const confirmDepositPayment = async () => {
-      const res = await fetch("/.netlify/functions/confirm-deposit-payment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id,
-          t: t || "",
-          sessionId,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to confirm deposit payment");
-      }
-
-      if (!data?.ok) {
-        throw new Error(data?.error || "Deposit payment not confirmed");
-      }
-
-      setQuote((prev) => ({
-        ...prev,
-        ...(data?.quote ?? {}),
-        depositPaid: true,
-        depositStatus: "paid",
-      }));
+    const paymentId = returnedPayment || "";
+    const clearReturnParams = () => {
+      ["deposit", "payment", "payment_id", "receipt_id", "state_id", "status", "checkout_status"].forEach((key) => params.delete(key));
+      const nextSearch = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (nextSearch ? `?${nextSearch}` : ""));
     };
 
+    if (depositPaidRef.current) {
+      clearReturnParams();
+      return;
+    }
+
+    let cancelled = false;
+    setConfirmingDeposit(true);
+
     (async () => {
+      const deadline = Date.now() + 60000;
+      let settled = false;
+      while (!cancelled && Date.now() < deadline) {
+        try {
+          const res = await fetch("/.netlify/functions/confirm-deposit-payment", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, t: t || "", paymentId }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (data?.depositPaid || data?.depositStatus === "processing") {
+            settled = true;
+            break;
+          }
+          if (res.status === 400 || res.status === 404) break;
+        } catch (e) {
+          console.error("Deposit confirmation failed:", e);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      if (cancelled) return;
       try {
-        await confirmDepositPayment();
         await loadQuote();
-
-        params.delete("deposit");
-        params.delete("session_id");
-
-        const nextSearch = params.toString();
-        const nextUrl =
-          window.location.pathname + (nextSearch ? `?${nextSearch}` : "");
-
-        window.history.replaceState({}, "", nextUrl);
       } catch (e) {
-        console.error("Deposit confirmation failed:", e);
-        setErr(e.message);
+        console.error("Quote reload failed:", e);
+      }
+      setConfirmingDeposit(false);
+      clearReturnParams();
+      if (!settled) {
+        showNotice(
+          "We haven't received confirmation of your deposit yet. If you completed the payment, this page will show it shortly, so please don't pay again."
+        );
       }
     })();
-  }, [id, t, quote, depositPaid, loadQuote]);
+
+    return () => {
+      cancelled = true;
+      depositReturnRef.current = false;
+    };
+  }, [id, t, quoteLoaded, loadQuote]);
+
+  // Coming back to the page from Whop with the browser's back button: re-enable the payment buttons.
+  useEffect(() => {
+    const onPageShow = (e) => {
+      if (e.persisted) setStartingDeposit(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   useEffect(() => {
       // ✅ no token = admin/internal view = DO NOTHING
@@ -693,13 +725,8 @@ const paintOptions = allowedPaintKeys
     quote.depositRequired ||
     Math.round((Number(displayedGrandTotal || 0) * 0.4) * 100) / 100;
 
-const stripeFee =
-  quote.depositProcessingFee ??
-  Math.round(baseDeposit * 0.035 * 100) / 100;
-
-const stripeTotal =
-  quote.depositStripeChargeTotal ??
-  Math.round((baseDeposit + stripeFee) * 100) / 100;
+  const cardCharge = depositCharge(baseDeposit, "card");
+  const achCharge = depositCharge(baseDeposit, "ach");
 
   const preparationItems =
   quote.jobType === "exterior"
@@ -1299,10 +1326,16 @@ const stripeTotal =
           </div>
           ) : null}
 
-            <div className="pkg-footer">
+            <div className={`pkg-footer${bankPaymentFailed && isApproved ? " has-note" : ""}`}>
+              {bankPaymentFailed && isApproved && (
+                <div className="pkg-footer-note" role="status">{bankPaymentFailedText}</div>
+              )}
               <div className="pkg-footer-left">
                 <div className="pkg-footer-label">PACKAGE TOTAL</div>
                 <div className="pkg-footer-amt">{fmtMoney(displayedGrandTotal)}</div>
+                {bankPaymentFailed && isApproved && (
+                  <div className="pkg-footer-note-compact" role="status">{bankPaymentFailedText}</div>
+                )}
               </div>
 
               <div className="pkg-footer-right">
@@ -1325,10 +1358,14 @@ const stripeTotal =
                     type="button"
                     className={`pkg-approve ${depositPaid ? "paid" : ""}`}
                     onClick={()=> {setPaymentModalOpen(true)}}
-                    disabled={startingDeposit || depositPaid}
+                    disabled={Boolean(startingDeposit) || depositPaid || depositProcessing || confirmingDeposit}
                   >
                     {depositPaid
                       ? "Deposit Paid ✓"
+                      : confirmingDeposit
+                        ? "Confirming payment…"
+                      : depositProcessing
+                        ? (quote?.depositMethod === "ach" ? "Bank ACH payment processing" : "Payment processing")
                       : startingDeposit
                         ? "Opening Checkout..."
                         : `Pay ${fmtMoney(
@@ -1466,7 +1503,7 @@ const stripeTotal =
       </CrmModal>
       )}
 
-        {paymentModalOpen && !depositPaid && (
+        {paymentModalOpen && !depositPaid && !depositProcessing && (
           <CrmModal label="Quote actions" className="sig-backdrop" onClick={() => setPaymentModalOpen(false)}>
             <div className="sig-modal payment-modal" onClick={(e) => e.stopPropagation()}>
               <div className="sig-modal-head">
@@ -1474,6 +1511,9 @@ const stripeTotal =
                 <p className="sig-modal-subtitle">
                   Select how you would like to pay your deposit.
                 </p>
+                {bankPaymentFailed && (
+                  <p className="payment-failed-note" role="status">{bankPaymentFailedText}</p>
+                )}
               </div>
 
               <div className="payment-methods">
@@ -1499,27 +1539,52 @@ const stripeTotal =
                 </div>
 
                 <div className="payment-card stripe-option">
-                  <div className="payment-card-title">Card / Stripe</div>
+                  <div className="payment-card-title">Card / Whop</div>
                   <div className="payment-card-text">
                     Pay securely online by card.
                   </div>
                   <div className="payment-card-subtext">
-                    Deposit: {fmtMoney(baseDeposit)}<br />
-                    Processing fee: {fmtMoney(stripeFee)}<br />
-                    <strong>Total charged: {fmtMoney(stripeTotal)}</strong>
+                    Deposit: {fmtMoney(cardCharge.deposit)}<br />
+                    Processing fee: {fmtMoney(cardCharge.fee)}<br />
+                    <strong>Total charged: {fmtMoney(cardCharge.total)}</strong>
                   </div>
 
                   <div className="payment-fee-note">
-                    Card payments include a 3.5% processing fee.
+                    Card payments include a processing fee.
                   </div>
 
                   <button
                     type="button"
                     className="sig-btn primary"
-                    onClick={handleStartStripeDeposit}
-                    disabled={startingDeposit}
+                    onClick={() => handleStartDeposit("card")}
+                    disabled={Boolean(startingDeposit)}
                   >
-                    {startingDeposit ? "Opening Checkout..." : `Continue to Stripe – ${fmtMoney(stripeTotal)}`}
+                    {startingDeposit === "card" ? "Opening Checkout..." : `Continue to Whop – ${fmtMoney(cardCharge.total)}`}
+                  </button>
+                </div>
+
+                <div className="payment-card stripe-option">
+                  <div className="payment-card-title">Bank ACH</div>
+                  <div className="payment-card-text">
+                    Pay securely online from your US bank account.
+                  </div>
+                  <div className="payment-card-subtext">
+                    Deposit: {fmtMoney(achCharge.deposit)}<br />
+                    Processing fee: {fmtMoney(achCharge.fee)}<br />
+                    <strong>Total charged: {fmtMoney(achCharge.total)}</strong>
+                  </div>
+
+                  <div className="payment-fee-note">
+                    Bank ACH payments include a processing fee (max $5) and take about 4 business days to clear.
+                  </div>
+
+                  <button
+                    type="button"
+                    className="sig-btn primary"
+                    onClick={() => handleStartDeposit("ach")}
+                    disabled={Boolean(startingDeposit)}
+                  >
+                    {startingDeposit === "ach" ? "Opening Checkout..." : `Continue to Whop – ${fmtMoney(achCharge.total)}`}
                   </button>
                 </div>
               </div>

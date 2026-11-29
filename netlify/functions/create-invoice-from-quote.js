@@ -1,5 +1,6 @@
 const { getStore } = require("@netlify/blobs");
 const { getQuoteNumber } = require("./_quote-number");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 
 function safeStr(v) {
   return (v || "").toString().trim();
@@ -121,13 +122,31 @@ exports.handler = async (event, context) => {
     const invoiceNumber = makeInvoiceNumber();
 
     const grandTotal = Number(quote.grandTotal || 0);
-    const depositPaid = Number(quote.depositPaid || 0);
     const depositRequired =
       Number(quote.depositRequired) ||
       Number(quote.depositAmount) ||
       Math.round(grandTotal * 0.4 * 100) / 100;
 
-    const balanceDue = Math.max(0, grandTotal - depositPaid);
+    // A paid online deposit carries over as its amount without the processing fee (depositPaid on a quote is a flag).
+    const quoteDepositPaid = quote.depositPaid === true || quote.depositStatus === "paid";
+    const depositPaid = quoteDepositPaid
+      ? Math.min(grandTotal, Math.round(depositRequired * 100) / 100)
+      : 0;
+    const payments = depositPaid > 0
+      ? [{
+          id: quote.depositWhopPaymentId ? `whop_${quote.depositWhopPaymentId}` : `deposit_${quote.id}`,
+          amount: depositPaid,
+          method: quote.depositWhopPaymentId
+            ? (quote.depositMethod === "ach" ? "whop_ach" : "whop")
+            : (quote.depositCheckoutSessionId ? "stripe" : "other"),
+          note: "Deposit",
+          paidAt: quote.depositPaidAt || now,
+          recordedAt: now,
+          recordedBy: { id: "deposit", email: null },
+        }]
+      : [];
+
+    const balanceDue = Math.max(0, Math.round((grandTotal - depositPaid) * 100) / 100);
 
     const customer = {
       firstName: safeStr(quote?.customer?.firstName),
@@ -188,6 +207,7 @@ exports.handler = async (event, context) => {
       depositRequired,
       depositPaid,
       balanceDue,
+      payments,
 
       dueDate: null,
       sentAt: null,
@@ -220,24 +240,15 @@ exports.handler = async (event, context) => {
       paymentStatus: invoice.paymentStatus,
     });
 
-    const updatedQuote = {
-      ...quote,
-      linkedInvoiceId: invoiceId,
-      invoiceCreatedAt: now,
-      updatedAt: now,
-    };
-
-    await quotesStore.setJSON(quoteId, updatedQuote);
-
-    const existingQuoteIndex = await quotesIndexStore.get(quoteId, { type: "json" });
-    if (existingQuoteIndex) {
-      await quotesIndexStore.setJSON(quoteId, {
-        ...existingQuoteIndex,
-        linkedInvoiceId: invoiceId,
-        invoiceCreatedAt: now,
-        updatedAt: now,
-      });
-    }
+    // The back-link goes onto the latest stored quote with a conditional write (re-read on a conflict), so a deposit
+    // the Whop webhook marks paid (or refunds) meanwhile is never overwritten by this older copy. Same for the list row.
+    const backLink = { linkedInvoiceId: invoiceId, invoiceCreatedAt: now, updatedAt: now };
+    await updateWithEtag(strongStore("quotes", siteID, token), quoteId, (current) =>
+      current ? { value: { ...current, ...backLink } } : null
+    );
+    await updateWithEtag(strongStore("quotes_index", siteID, token), quoteId, (row) =>
+      row ? { value: { ...row, ...backLink } } : null
+    );
 
     return json(200, {
       ok: true,
