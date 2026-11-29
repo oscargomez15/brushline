@@ -12,7 +12,7 @@ function fixture(filename, parent = {}) {
     const name = typeof nameOrOpts === "string" ? nameOrOpts : nameOrOpts.name;
     if (!stores.has(name)) stores.set(name, new Map());
     const rows = stores.get(name);
-    return { get: async (id) => rows.get(id), setJSON: async (id, value) => rows.set(id, value), set: async (id, value) => rows.set(id, value) };
+    return { get: async (id) => rows.get(id), setJSON: async (id, value) => rows.set(id, value), set: async (id, value) => { let v = value; if (typeof value === "string") { try { v = JSON.parse(value); } catch { /* raw text (PDF) */ } } rows.set(id, v); return { modified: true }; } };
   }
   getStore("quotes").setJSON(base.id, base);
   getStore("invoices").setJSON(base.id, base);

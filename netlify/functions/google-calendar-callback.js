@@ -11,7 +11,8 @@ exports.handler = async (event) => {
     const store = calendar.store();
     const saved = await store.getWithMetadata("oauth/" + state, { type: "json" });
     if (!saved || saved.data.used || saved.data.expires < Date.now()) return redirect("expired");
-    const consumed = await store.setJSON("oauth/" + state, { ...saved.data, used: true }, { onlyIfMatch: saved.etag });
+    // set(), not setJSON(): Netlify Blobs 10.x setJSON drops onlyIfMatch (see _blob-update.js).
+    const consumed = await store.set("oauth/" + state, JSON.stringify({ ...saved.data, used: true }), { onlyIfMatch: saved.etag });
     if (!consumed.modified) return redirect("expired");
     if (error || !code) return redirect("cancelled");
     const tokens = await calendar.tokenRequest({ grant_type: "authorization_code", code, redirect_uri: calendar.config().redirectUri });

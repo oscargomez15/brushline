@@ -39,10 +39,12 @@ function fixture({ conflict = false, leadFails = false, insertThrows = false } =
   const store = {
     get: async key => entries.get(key)?.data || null,
     getWithMetadata: async key => entries.get(key) || null,
-    setJSON: async (key, data, options = {}) => {
+    // Like @netlify/blobs 10.x: setJSON() drops onlyIfMatch/onlyIfNew (always writes); set() honours them.
+    setJSON: async (key, data) => { const etag = String(++revision); entries.set(key, { data, etag }); return { modified: true, etag }; },
+    set: async (key, text, options = {}) => {
       const previous = entries.get(key);
       if ((options.onlyIfNew && previous) || (options.onlyIfMatch && previous?.etag !== options.onlyIfMatch)) return { modified: false };
-      const etag = String(++revision); entries.set(key, { data, etag }); return { modified: true, etag };
+      const etag = String(++revision); entries.set(key, { data: JSON.parse(text), etag }); return { modified: true, etag };
     },
   };
   const slot = policy.candidates()[0];

@@ -82,10 +82,15 @@ function world({ env = ENV, invoices = [baseInvoice()], quotes = [baseQuote()], 
         if (hooks.afterRead) await hooks.afterRead(name, id);
         return out;
       },
-      setJSON: async (id, value, opts = {}) => {
+      // Like @netlify/blobs 10.x: setJSON() drops onlyIfMatch/onlyIfNew (always writes); set() honours them.
+      setJSON: async (id, value) => {
+        rows.set(id, JSON.parse(JSON.stringify(value)));
+        return { modified: true, etag: bump(id) };
+      },
+      set: async (id, text, opts = {}) => {
         if (opts.onlyIfNew && rows.has(id)) return { modified: false };
         if (opts.onlyIfMatch && opts.onlyIfMatch !== tag(id)) return { modified: false };
-        rows.set(id, JSON.parse(JSON.stringify(value)));
+        rows.set(id, JSON.parse(text));
         return { modified: true, etag: bump(id) };
       },
       delete: async (id) => {

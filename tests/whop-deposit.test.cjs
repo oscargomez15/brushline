@@ -30,6 +30,7 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   const logs = [];
   // hooks.afterRead(storeName, key, rows): runs after every etag read, so a test can write in between (a race).
   const hooks = {};
+  const writes = [];
   let version = 0;
   const etags = new Map();
   function getStore(nameOrOpts) {
@@ -45,10 +46,18 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
         if (hooks.afterRead) await hooks.afterRead(name, id, rows, (key, value) => { rows.set(key, value); etags.set(`${name}/${key}`, `"v${++version}"`); });
         return out;
       },
-      setJSON: async (id, value, opts) => {
-        if (opts?.onlyIfNew && rows.has(id)) return { modified: false };
-        if (opts?.onlyIfMatch && (!rows.has(id) || etagOf(id) !== opts.onlyIfMatch)) return { modified: false };
+      // Like @netlify/blobs 10.x (dist/main.cjs Store.setJSON): setJSON() drops onlyIfMatch/onlyIfNew and always
+      // writes; set() sends them (if-match / if-none-match) and answers modified:false on a 412.
+      setJSON: async (id, value) => {
         rows.set(id, JSON.parse(JSON.stringify(value)));
+        etags.set(`${name}/${id}`, `"v${++version}"`);
+        return { modified: true };
+      },
+      set: async (id, text, opts = {}) => {
+        writes.push({ store: name, id, opts });
+        if (opts.onlyIfNew && rows.has(id)) return { modified: false };
+        if (opts.onlyIfMatch && (!rows.has(id) || etagOf(id) !== opts.onlyIfMatch)) return { modified: false };
+        rows.set(id, JSON.parse(text));
         etags.set(`${name}/${id}`, `"v${++version}"`);
         return { modified: true };
       },
@@ -98,7 +107,7 @@ function fixture(filename, { quote, env = ENV, whop = {} } = {}) {
   }
   const handler = load(path.join(FN, filename)).handler;
   const quoteNow = () => stores.get("quotes").get("q1");
-  return { handler, stores, calls, logs, quoteNow, hooks };
+  return { handler, stores, calls, logs, quoteNow, hooks, writes };
 }
 
 const post = (body) => ({ httpMethod: "POST", headers: {}, body: JSON.stringify(body) });
@@ -865,4 +874,105 @@ test("webhook: a slow Whop read gives up after 3 s and the handler still answers
   const { WEBHOOK_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS } = require("../netlify/functions/_whop");
   assert.equal(WEBHOOK_REQUEST_TIMEOUT_MS, 3000);
   assert.equal(REQUEST_TIMEOUT_MS, 10000);
+});
+
+// ---------- conditional writes really are conditional (Netlify Blobs 10.x setJSON drops the conditions) ----------
+test("quote writes go through set() with if-match on the etag read, never through setJSON", async () => {
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: payment() }) } });
+  await f.handler(signed(whEvent("payment.succeeded", payment())));
+  const quoteWrites = f.writes.filter((w) => w.store === "quotes");
+  assert.equal(quoteWrites.length, 1);
+  assert.match(quoteWrites[0].opts.onlyIfMatch, /^"/, "written only if the quote is unchanged since the read");
+  assert.ok(f.writes.filter((w) => w.store === "quotes_index").every((w) => w.opts.onlyIfMatch));
+  // A new record is written only if it doesn't exist yet.
+  const { updateWithEtag } = require("../netlify/functions/_blob-update");
+  const calls = [];
+  const store = { getWithMetadata: async () => null, get: async () => null, set: async (k, text, opts) => { calls.push(opts); return { modified: true }; }, setJSON: async () => { throw new Error("setJSON drops conditions: never used"); } };
+  await updateWithEtag(store, "new", () => ({ value: { a: 1 } }));
+  assert.deepEqual(calls, [{ onlyIfNew: true }]);
+});
+
+test("the real @netlify/blobs client sends if-match / if-none-match for updateWithEtag writes (stub fetch)", async () => {
+  const { getStore } = require("@netlify/blobs");
+  const { updateWithEtag } = require("../netlify/functions/_blob-update");
+  const requests = [];
+  let stored = { status: "approved" };
+  const stubFetch = async (url, init = {}) => {
+    const u = String(url);
+    const method = String(init.method || "get").toLowerCase();
+    const headers = Object.fromEntries(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+    if (u.startsWith("https://api.netlify.com/api/v1/blobs/")) {
+      // The API answers with a signed URL for the actual read/write.
+      return new Response(JSON.stringify({ url: "https://signed.example/" + method + u.split("/blobs/")[1] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    // Only the actual read/write (to the signed URL) is recorded.
+    requests.push({ url: u, method, headers });
+    if (method === "get") {
+      if (!stored) return new Response(null, { status: 404 });
+      return new Response(JSON.stringify(stored), { status: 200, headers: { etag: '"etag-1"' } });
+    }
+    if (method === "put") {
+      if (headers["if-match"] && headers["if-match"] !== '"etag-1"') return new Response(null, { status: 412 });
+      if (headers["if-none-match"] === "*" && stored) return new Response(null, { status: 412 });
+      stored = JSON.parse(typeof init.body === "string" ? init.body : Buffer.from(init.body).toString("utf8"));
+      return new Response(null, { status: 200, headers: { etag: '"etag-2"' } });
+    }
+    return new Response(null, { status: 500 });
+  };
+  const store = getStore({ name: "quotes", siteID: "site", token: "token", consistency: "strong", fetch: stubFetch });
+  const res = await updateWithEtag(store, "q1", (cur) => ({ value: { ...cur, depositPaid: true } }));
+  assert.equal(res.changed, true);
+  const put = requests.find((r) => r.method === "put");
+  assert.equal(put.headers["if-match"], '"etag-1"', "the etag read is sent as if-match");
+  assert.deepEqual(stored, { status: "approved", depositPaid: true });
+
+  // A changed record (412) makes it re-read and retry, never a blind write.
+  requests.length = 0;
+  let conflicts = 1;
+  const conflicted = async (url, init = {}) => {
+    const method = String(init.method || "get").toLowerCase();
+    const h = Object.fromEntries(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+    if (method === "put" && !String(url).includes("api.netlify.com") && h["if-match"] && conflicts-- > 0) {
+      requests.push({ method, headers: h, conflict: true });
+      return new Response(null, { status: 412 });
+    }
+    return stubFetch(url, init);
+  };
+  const store2 = getStore({ name: "quotes", siteID: "site", token: "token", consistency: "strong", fetch: conflicted });
+  const r2 = await updateWithEtag(store2, "q1", (cur) => ({ value: { ...cur, n: (cur.n || 0) + 1 } }));
+  assert.equal(r2.changed, true);
+  assert.equal(requests.filter((r) => r.conflict).length, 1);
+  assert.equal(requests.filter((r) => r.method === "put" && !r.conflict).every((r) => r.headers["if-match"]), true);
+
+  // New record: if-none-match: *.
+  stored = null;
+  requests.length = 0;
+  const store3 = getStore({ name: "quotes", siteID: "site", token: "token", consistency: "strong", fetch: stubFetch });
+  await updateWithEtag(store3, "q2", () => ({ value: { id: "q2" } }));
+  assert.equal(requests.find((r) => r.method === "put").headers["if-none-match"], "*");
+
+  // And the library bug this guards against: setJSON() sends no if-match even when asked.
+  requests.length = 0;
+  stored = { a: 1 };
+  await store.setJSON("q1", { a: 2 }, { onlyIfMatch: '"etag-1"' });
+  assert.equal(requests.find((r) => r.method === "put").headers["if-match"], undefined, "if this fails, @netlify/blobs fixed setJSON");
+});
+
+test("refund event says succeeded but Whop still reads the payment as paid: 503, not marked handled, applied on retry", async () => {
+  let current = payment();
+  const f = fixture("whop-webhook.js", { whop: { "GET /payments/:id": () => ({ body: current }) } });
+  await f.handler(signed(whEvent("payment.succeeded", current)));
+  const req = signed(refundEvent("refund.created", current), { id: "msg_early_refund" });
+  const early = await f.handler(req);
+  assert.equal(early.statusCode, 503);
+  assert.equal(f.quoteNow().depositPaid, true);
+  assert.equal(f.stores.get("whop_webhook_events").has("msg_early_refund"), false, "delivery not marked handled");
+  current = payment({ substatus: "refunded", refunded_amount: { amount: "411.09", currency: "usd" } });
+  assert.equal(parse(await f.handler(req)).result, "updated");
+  assert.equal(f.quoteNow().depositStatus, "refunded");
+  // A refund that isn't succeeded yet (pending) is handled normally: nothing to un-mark, no retry storm.
+  const g = fixture("whop-webhook.js", { quote: { depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_abc" }, whop: { "GET /payments/:id": () => ({ body: payment() }) } });
+  const pending = { ...refundEvent("refund.created", payment()), data: { ...refundEvent("refund.created", payment()).data, status: "pending" } };
+  assert.equal((await g.handler(signed(pending))).statusCode, 200);
+  assert.equal(g.quoteNow().depositPaid, true);
 });
