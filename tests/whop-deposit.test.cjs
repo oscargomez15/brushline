@@ -976,3 +976,32 @@ test("refund event says succeeded but Whop still reads the payment as paid: 503,
   assert.equal((await g.handler(signed(pending))).statusCode, 200);
   assert.equal(g.quoteNow().depositPaid, true);
 });
+
+test("race: the customer's page view at the return from checkout never erases a deposit the webhook just marked paid", async () => {
+  const f = fixture("track-quote-view.js");
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (raced++) return;
+    // The webhook marks the deposit paid between the view's read and its write (quote and list row).
+    if (store === "quotes") write(key, { ...rows.get(key), depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_abc" });
+  };
+  f.stores.get("quotes_index").set("q1", { id: "q1", depositPaid: false });
+  const res = await f.handler({ httpMethod: "POST", headers: { "user-agent": "test" }, body: JSON.stringify({ id: "q1", t: "secret" }) });
+  assert.equal(res.statusCode, 200);
+  const q = f.quoteNow();
+  assert.equal(q.depositPaid, true, "the paid deposit survives the view");
+  assert.equal(q.depositStatus, "paid");
+  assert.equal(q.viewCount, 1, "and the view is still counted");
+  assert.ok(q.viewedAt);
+  // The list row: a deposit mirrored meanwhile is kept too.
+  let rowRaced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes_index" || rowRaced++) return;
+    write(key, { ...rows.get(key), depositPaid: true, depositStatus: "paid" });
+  };
+  await f.handler({ httpMethod: "POST", headers: { "user-agent": "other" }, body: JSON.stringify({ id: "q1", t: "secret" }) });
+  const row = f.stores.get("quotes_index").get("q1");
+  assert.equal(row.depositPaid, true);
+  assert.equal(row.viewCount, 2);
+  assert.equal((await f.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify({ id: "q1", t: "wrong" }) })).statusCode, 403);
+});

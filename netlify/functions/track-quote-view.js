@@ -1,4 +1,4 @@
-const { getStore } = require("@netlify/blobs");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 const crypto = require("crypto");
 
 function json(statusCode, body) {
@@ -48,8 +48,8 @@ exports.handler = async (event) => {
     const t = safeStr(body.t);
     if (!id || !t) return json(400, { error: "Missing id or t" });
 
-    const quotesStore = getStore("quotes", { siteID, token });
-    const indexStore = getStore("quotes_index", { siteID, token });
+    const quotesStore = strongStore("quotes", siteID, token);
+    const indexStore = strongStore("quotes_index", siteID, token);
 
     const quote = await quotesStore.get(id, { type: "json" });
     if (!quote) return json(404, { error: "Quote not found" });
@@ -67,48 +67,59 @@ exports.handler = async (event) => {
 
     const ipHash = hashIp(rawIp);
 
-    const viewEvents = Array.isArray(quote.viewEvents) ? quote.viewEvents : [];
+    // The view fields are applied to the latest stored quote with a conditional write (re-read on a conflict): this
+    // runs when the customer lands back from checkout, right when the Whop webhook may be marking the deposit paid, so
+    // it must never write an older copy of the quote over that.
+    let isThrottled = false;
+    let nextCount = 0;
+    let firstViewedAt = now;
+    const saved = await updateWithEtag(quotesStore, id, (current) => {
+      if (!current) return null;
+      const viewEvents = Array.isArray(current.viewEvents) ? current.viewEvents : [];
 
-    // ✅ Throttle: same visitor within N minutes won't create a new log entry
-    const THROTTLE_MINUTES = 2;
+      // ✅ Throttle: same visitor within N minutes won't create a new log entry
+      const THROTTLE_MINUTES = 2;
 
-    const lastSameVisitor = [...viewEvents]
-      .reverse()
-      .find((v) => safeStr(v?.ipHash) === safeStr(ipHash) && safeStr(v?.ua) === safeStr(ua));
+      const lastSameVisitor = [...viewEvents]
+        .reverse()
+        .find((v) => safeStr(v?.ipHash) === safeStr(ipHash) && safeStr(v?.ua) === safeStr(ua));
 
-    const isThrottled =
-      lastSameVisitor?.at && minutesBetween(lastSameVisitor.at, now) < THROTTLE_MINUTES;
+      isThrottled = Boolean(lastSameVisitor?.at && minutesBetween(lastSameVisitor.at, now) < THROTTLE_MINUTES);
 
-    let nextEvents = viewEvents;
-    let nextCount = Number(quote.viewCount) || 0;
+      let nextEvents = viewEvents;
+      nextCount = Number(current.viewCount) || 0;
 
-    if (!isThrottled) {
-      nextEvents = [...viewEvents, { at: now, ipHash, ua, ref }];
-      nextCount += 1;
-    }
+      if (!isThrottled) {
+        nextEvents = [...viewEvents, { at: now, ipHash, ua, ref }];
+        nextCount += 1;
+      }
 
-    const updatedQuote = {
-      ...quote,
-      firstViewedAt: quote.firstViewedAt || viewEvents[0]?.at || quote.viewedAt || now,
-      viewEvents: nextEvents,
-      viewCount: nextCount,
-      viewedAt: now, // keep updated for "last viewed"
-    };
-
-    await quotesStore.setJSON(id, updatedQuote);
-
-    // keep list page fast
-    const prevIndex = await indexStore.get(id, { type: "json" }).catch(() => ({}));
-    await indexStore.setJSON(id, {
-      ...prevIndex,
-      id,
-      viewed: true,
-      firstViewedAt: updatedQuote.firstViewedAt,
-      clientName: quote.clientName || quote.customer?.fullName || prevIndex?.clientName || "Customer",
-      quoteNumber: quote.quoteNumber || prevIndex?.quoteNumber || id,
-      lastViewedAt: now,
-      viewCount: nextCount,
+      firstViewedAt = current.firstViewedAt || viewEvents[0]?.at || current.viewedAt || now;
+      return {
+        value: {
+          ...current,
+          firstViewedAt,
+          viewEvents: nextEvents,
+          viewCount: nextCount,
+          viewedAt: now, // keep updated for "last viewed"
+        },
+      };
     });
+    const latest = saved.value || quote;
+
+    // keep list page fast (same conditional write: the row also carries the deposit status)
+    await updateWithEtag(indexStore, id, (prevIndex) => ({
+      value: {
+        ...(prevIndex || {}),
+        id,
+        viewed: true,
+        firstViewedAt,
+        clientName: latest.clientName || latest.customer?.fullName || prevIndex?.clientName || "Customer",
+        quoteNumber: latest.quoteNumber || prevIndex?.quoteNumber || id,
+        lastViewedAt: now,
+        viewCount: nextCount,
+      },
+    }));
 
     return json(200, {
       ok: true,
