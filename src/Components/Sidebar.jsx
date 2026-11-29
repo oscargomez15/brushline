@@ -7,6 +7,7 @@ import netlifyIdentity from "netlify-identity-widget";
 
 import {
   FiSettings,
+  FiTool,
   FiBarChart2,
   FiHome,
   FiFileText,
@@ -125,6 +126,8 @@ export default function Sidebar() {
           />
 
 
+          <NavItem to="/crm/production-rates" label="Production Rates" icon={<FiSettings />} collapsed={collapsed} />
+          <NavItem to="/crm/jobs/pipeline" label="Jobs" icon={<FiTool />} collapsed={collapsed} />
           <NavItem to="/crm/metrics" label="Metrics" icon={<FiBarChart2 />} collapsed={collapsed} />
 
           <Dropdown
@@ -135,7 +138,8 @@ export default function Sidebar() {
           onToggle={() => toggleMenu("estimates")}
           >
               <NavItem
-              to="/crm/estimates/find"
+              to="/crm/estimates/pipeline" label="Pipeline" icon={<FiFileText />} collapsed={collapsed} indent />
+              <NavItem to="/crm/estimates/find"
               label="Find"
               icon={<FiSearch />}
               collapsed={collapsed}
@@ -203,6 +207,8 @@ export default function Sidebar() {
         <span className="crm-mobile-icon"><FiHome /></span>
       </NavLink>
 
+      <NavLink to="/crm/production-rates" className={({ isActive }) => `crm-mobile-link ${isActive ? "active" : ""}`} aria-label="Production Rates"><span className="crm-mobile-icon"><FiSettings /></span></NavLink>
+      <NavLink to="/crm/jobs/pipeline" className={({ isActive }) => `crm-mobile-link ${isActive ? "active" : ""}`} aria-label="Jobs"><span className="crm-mobile-icon"><FiTool /></span></NavLink>
       <NavLink to="/crm/metrics" className={({ isActive }) => `crm-mobile-link ${isActive ? "active" : ""}`} aria-label="Metrics" onClick={() => setMobileMenu(null)}><span className="crm-mobile-icon"><FiBarChart2 /></span></NavLink>
 
 
@@ -219,6 +225,7 @@ export default function Sidebar() {
 
         {mobileMenu === "estimates" && (
           <div className="crm-mobile-dropdown">
+            <NavLink className="crm-mobile-dd-item" to="/crm/estimates/pipeline"><FiFileText /> <span>Pipeline</span></NavLink>
             <NavLink className="crm-mobile-dd-item" to="/crm/estimates/find">
               <FiSearch /> <span>Find</span>
             </NavLink>

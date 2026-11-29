@@ -1,3 +1,4 @@
+import ListPagination, { useListPagination } from "../../Components/ListPagination";
 import { useEffect, useMemo, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
 import { Mail, MapPin, Phone, Search, UserPlus, Trash2 } from "lucide-react";
@@ -53,6 +54,8 @@ export default function LeadsList() {
     return leads.filter((lead) => [lead.fullName, lead.phone, lead.email, lead.address, lead.service, lead.projectDetails].join(" ").toLowerCase().includes(q));
   }, [leads, query]);
 
+  const pagination = useListPagination(filtered, query);
+
   if (loading) return <FindPageSkeleton title="Leads" />;
   return <main className="leads-page">
     <header className="leads-header"><div><span>Website inquiries</span><h1>Leads</h1><p>AI assistant conversations and the information collected from prospective clients.</p></div><div className="leads-count"><UserPlus size={20}/><strong>{leads.filter((lead) => lead.status === "new").length}</strong><span>New</span></div></header>
@@ -61,7 +64,7 @@ export default function LeadsList() {
     {error && <div className="leads-state error">{error}</div>}
     {notice && <p role="status" className="lead-delete-notice">{notice}</p>}
     {!loading && !error && filtered.length === 0 && <div className="leads-state"><UserPlus size={34}/><strong>No leads found</strong><span>Completed website conversations will appear here.</span></div>}
-    <section className="leads-grid">{filtered.map((lead) => <article className="lead-card" key={lead.id}>
+    <section className="leads-grid">{pagination.pageItems.map((lead) => <article className="lead-card" key={lead.id}>
       <div className="lead-card-head"><div><span className="lead-source">{lead.source}</span><h2>{lead.fullName}</h2><time>{fmtDate(lead.createdAt)}</time></div><span className={`lead-status ${lead.serviceAreaStatus === "out_of_area" ? "outside" : ""}`}>{lead.serviceAreaStatus === "out_of_area" ? "Outside area" : lead.status}</span></div>
       <div className="lead-service"><strong>{lead.service}</strong>{lead.servicesMentioned?.length > 1 && <span>{lead.servicesMentioned.join(" · ")}</span>}</div>
       <p className="lead-details">{lead.projectDetails || "No project details provided."}</p>
@@ -70,6 +73,7 @@ export default function LeadsList() {
       {lead.transcript?.length > 0 && <details><summary>Conversation transcript</summary>{lead.transcript.map((line, index) => <p key={index}><strong>{line.role === "caller" ? "Caller" : "Assistant"}:</strong> {line.text}</p>)}</details>}
       <button className="lead-delete-button" onClick={() => { setDeleteLead(lead); setDeleteError(""); }} aria-label={`Delete lead ${lead.fullName}`}><Trash2 size={16} /> Delete lead</button>
     </article>)}</section>
+    <ListPagination {...pagination} label="leads" />
     {deleteLead && <CrmModal label="Delete lead" onDismiss={() => { if (!deleting) setDeleteLead(null); }}><section className="lead-delete-dialog"><h2>Delete this lead?</h2><p>Remove {deleteLead.fullName} from your leads and dashboard. Existing appointments, customers, and quotes will remain.</p>{deleteError && <p role="alert">{deleteError}</p>}<div><button disabled={deleting} onClick={() => setDeleteLead(null)}>Cancel</button><button className="lead-delete-confirm" disabled={deleting} onClick={confirmDelete}>{deleting ? "Deleting…" : "Delete lead"}</button></div></section></CrmModal>}
   </main>;
 }

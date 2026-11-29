@@ -14,11 +14,11 @@ function packageScope(key) {
   return new Set(["Walls", "Ceilings", "Baseboards", "Doors"]);
 }
 
-exports.handler = async (event) => {
+exports.handler = async (event, context) => {
   try {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
 
-    const { id, packageKey } = JSON.parse(event.body || "{}");
+    const { id, packageKey, t } = JSON.parse(event.body || "{}");
     if (!id || !packageKey) return json(400, { error: "Missing id or packageKey" });
 
     const siteID = process.env.NETLIFY_SITE_ID;
@@ -28,11 +28,14 @@ exports.handler = async (event) => {
     const store = getStore("quotes", { siteID, token });
     const quote = await store.get(id, { type: "json" });
     if (!quote) return json(404, { error: "Quote not found" });
+    if (!context?.clientContext?.user && (!quote.viewToken || t !== quote.viewToken)) return json(403, {error:'Invalid token'});
     if (quote.status === "approved") return json(409, { error: "Approved quotes are locked. Create a change order for additional work." });
 
     const pkg = (quote.scopePackages || []).find((p) => p.key === packageKey);
     if (!pkg) return json(400, { error: "Invalid packageKey" });
 
+    const isInstall = quote.jobType === 'general_install';
+    if (isInstall && (!['good','best'].includes(packageKey) || !Array.isArray(pkg.lineItems) || !pkg.lineItems.length || !Number.isFinite(Number(pkg.total)) || Number(pkg.total)<=0)) return json(400, {error:'Invalid installation package'});
     const allowed = packageScope(packageKey);
 
     // Update scopeItems to match selected package (for display)
@@ -44,14 +47,15 @@ exports.handler = async (event) => {
     }));
 
     const packageTotal = Number(pkg.total) || 0;
-    const paintAdjustment = Number(quote.paintAdjustment) || 0;
+    const paintAdjustment = isInstall ? 0 : Number(quote.paintAdjustment) || 0;
 
     const updated = {
       ...quote,
       selectedPackageKey: packageKey,
       grandTotal: packageTotal + paintAdjustment,
       packageBaseTotal: packageTotal,
-      scopeItems: updatedScopeItems,
+      scopeItems: isInstall ? [] : updatedScopeItems,
+      ...(isInstall ? {lineItems: pkg.lineItems.map(item=>({...item,excluded:false}))} : {}),
 
       // require re-approval after scope change
       status: "awaiting_approval",

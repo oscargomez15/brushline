@@ -42,7 +42,9 @@ exports.handler = async (event, context) => {
     }
 
     return json(200, {
-      items: items.slice(0, limit),
+      // The CRM directory searches and paginates the complete list locally.
+      // Keep the existing limit for customer pickers and other callers.
+      items: event.queryStringParameters?.all === 'true' ? items : items.slice(0, limit),
     });
   } catch (e) {
     console.error("list-customers failed:", e);

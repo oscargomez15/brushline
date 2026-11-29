@@ -67,6 +67,7 @@ exports.handler = async (event, context) => {
       return json(404, { error: "Quote not found" });
     }
 
+    if (quote.jobType === 'general_install' && quote.scopePackages?.length) return json(409, {error:'Choose a complete package instead of excluding individual items.'});
     if (quote.status === "approved") return json(409, { error: "Approved quotes are locked. Create a change order for additional work." });
 
     if (t) {

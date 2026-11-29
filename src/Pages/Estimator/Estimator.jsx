@@ -7,6 +7,7 @@ import { InteriorEstimator } from "./Components/InteriorEstimator";
 import { StartEstimate } from "./Components/StartEstimate";
 import HandymanEstimator from "./Components/HandymanEstimator";
 import { FiArrowRight, FiHome, FiLayers, FiSun, FiTool } from "react-icons/fi";
+import { JobCosts } from '../Estimates/JobCosts';
 
 const readEstimateDraft = () => {
   try {
@@ -18,6 +19,8 @@ const readEstimateDraft = () => {
 
 export const Estimator = () => {
   const location = useLocation();
+  const [estimateTab, setEstimateTab] = useState('estimate');
+  const [costsVisited, setCostsVisited] = useState(false);
   const [draftData, setDraftData] = useState(readEstimateDraft);
   const [jobType, setJobType] = useState(() => localStorage.getItem("jobType") || "");
   const [step, setStep] = useState(() => localStorage.getItem("estimateStep") || "customer");
@@ -199,8 +202,8 @@ export const Estimator = () => {
     setJobType(type);
     localStorage.setItem("jobType", type);
 
-    setEstimateMethod(["handyman", "drywall"].includes(type) ? "quick" : "");
-    if (["handyman", "drywall"].includes(type)) {
+    setEstimateMethod(["handyman", "drywall", "general_install"].includes(type) ? "quick" : "");
+    if (["handyman", "drywall", "general_install"].includes(type)) {
       localStorage.setItem("estimateMethod", "quick");
       setStep("calculator");
       localStorage.setItem("estimateStep", "calculator");
@@ -263,7 +266,7 @@ export const Estimator = () => {
           <div className="estimate-type-heading">
             <span className="estimate-type-kicker">New estimate</span>
             <h1>What are we working on?</h1>
-            <p>Choose a service to open the right estimating workspace.</p>
+
           </div>
 
           <div className="jobtype-actions">
@@ -275,7 +278,6 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiHome aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Interior Painting</strong>
-                <small>Rooms, ceilings, trim, doors, and complete interiors.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
@@ -288,7 +290,6 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiSun aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Exterior Painting</strong>
-                <small>Walls, stucco, soffits, fascia, trim, and doors.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
@@ -301,7 +302,6 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiLayers aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Drywall Installation / Repair</strong>
-                <small>Installation, patches, finishing, and texture matching.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
@@ -314,10 +314,10 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiTool aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Multiple Services</strong>
-                <small>Combine repairs, installations, and custom work in one estimate.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
+            <button type="button" className="job-type-opt job-type-handyman" onClick={() => chooseJobType("general_install")}><span className="job-type-icon"><FiTool aria-hidden="true" /></span><span className="job-type-copy"><strong>General Install</strong></span><FiArrowRight className="job-type-arrow" aria-hidden="true" /></button>
           </div>
 
           <button
@@ -392,6 +392,18 @@ export const Estimator = () => {
   return (
     <section className="paint-calculator-wrapper estimator-workspace-screen">
       <div className="content-wrapper">
+        <div className="jc-tabs" role="tablist" aria-label="Estimate workspace" onKeyDown={event => {
+          if (!isEditing || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 'estimate' : event.key === 'End' ? 'costs' : estimateTab === 'estimate' ? 'costs' : 'estimate';
+          setEstimateTab(next); if (next === 'costs') setCostsVisited(true);
+          document.getElementById(`estimate-tab-${next}`)?.focus();
+        }}>
+          <button type="button" role="tab" id="estimate-tab-estimate" aria-controls="estimate-panel-estimate" aria-selected={estimateTab === 'estimate'} tabIndex={estimateTab === 'estimate' ? 0 : -1} onClick={() => setEstimateTab('estimate')}>Estimate</button>
+          <button type="button" role="tab" id="estimate-tab-costs" aria-controls="estimate-panel-costs" aria-selected={estimateTab === 'costs'} tabIndex={estimateTab === 'costs' ? 0 : -1} disabled={!isEditing} title={!isEditing ? 'Save the estimate first, then open Job Costs from the estimates list.' : undefined} onClick={() => { setEstimateTab('costs'); setCostsVisited(true); }}>Job Costs</button>
+        </div>
+        {!isEditing && <p className="jc-note">Save your estimate first, then open Job Costs from the estimates list.</p>}
+        <div className="jc-panel" role="tabpanel" id="estimate-panel-estimate" aria-labelledby="estimate-tab-estimate" hidden={estimateTab !== 'estimate'}>
         {!isEditing && (
           <div className="estimator-draft-toolbar">
             <button
@@ -524,16 +536,19 @@ export const Estimator = () => {
             />
           ) : (
             <HandymanEstimator
-              key={editingQuoteData?.id ? `edit-${editingQuoteData.id}` : "new-handyman"}
+              key={editingQuoteData?.id ? `edit-${editingQuoteData.id}` : `new-${jobType}`}
+              quoteJobType={jobType}
+              heading={jobType === "general_install" ? "General Install Estimate" : "Multiple Services Estimate"}
+              itemExample={jobType === "general_install" ? "Fixture or hardware installation" : "Interior Painting"}
               customer={customer}
               initialQuote={
-                editingQuoteData?.jobType === "handyman"
+                editingQuoteData?.jobType === jobType
                   ? editingQuoteData
-                  : draftData?.jobType === "handyman"
+                  : draftData?.jobType === jobType
                     ? draftData.calculatorData
                     : null
               }
-              mode={isEditing && editingQuoteData?.jobType === "handyman" ? "edit" : "create"}
+              mode={isEditing && editingQuoteData?.jobType === jobType ? "edit" : "create"}
               onDraftChange={handleDraftChange}
               internalNotes={internalNotes}
             />
@@ -600,6 +615,10 @@ export const Estimator = () => {
             </div>
           </CrmModal>
         )}
+        </div>
+        <div className="jc-panel" role="tabpanel" id="estimate-panel-costs" aria-labelledby="estimate-tab-costs" hidden={estimateTab !== 'costs'}>
+          {costsVisited && editingQuoteData?.id && <JobCosts key={editingQuoteData.id} quoteId={editingQuoteData.id} />}
+        </div>
       </div>
     </section>
   );

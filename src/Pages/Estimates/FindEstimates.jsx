@@ -1,3 +1,5 @@
+import CrmLoading from "../../Components/CrmLoading";
+import ListPagination, { useListPagination } from "../../Components/ListPagination";
 import CrmModal from "../../Components/CrmModal";
 import { showNotice, confirmAction } from "../../Components/CrmDialog";
 import FollowUpSettings from "./FollowUpSettings";
@@ -11,6 +13,7 @@ import DeleteEstimatesModal from "./DeleteEstimatesModal";
 import EstimateActionModal from "./EstimateActionModal";
 import TapToPayModal from "../../Components/TapToPayModal";
 import FindPageSkeleton from "../../Components/FindPageSkeleton";
+import '../../Styling/JobCosts.css';
 
 function prettyUA(ua = "") {
   const s = ua.toLowerCase();
@@ -72,6 +75,7 @@ export default function FindEstimates() {
     <button type="button" className="kebab-item" role="menuitem" onClick={() => { setOpenMenuId(null); setFollowUpQuote(quote); }}>Follow-up status / verbal approval</button>
     <button type="button" className="kebab-item" role="menuitem" onClick={() => openAction(quote, "forward")}>Forward Estimate</button>
     {quote.status === "approved" && quote.documentType !== "change_order" && <button type="button" className="kebab-item" role="menuitem" onClick={() => openAction(quote, "change")}>Create Change Order</button>}
+    <button type="button" className="kebab-item" role="menuitem" onClick={() => navigate(`/crm/estimates/costs/${encodeURIComponent(quote.id)}`)}>Job Costs</button>
     {canTapDeposit(quote) && <button type="button" className="kebab-item" role="menuitem" onClick={() => { setOpenMenuId(null); setTapQuote(quote); }}>Collect deposit with Tap to Pay</button>}
   </>;
   const [items, setItems] = useState([]);
@@ -283,12 +287,16 @@ const handleRegeneratePdf = async (quoteId) => {
     });
   }, [items, q]);
 
+  const pagination = useListPagination(filtered, q);
+  useEffect(() => { setOpenMenuId(null); setSelectedIds([]); }, [pagination.page, q]);
+
   if (loading) return <FindPageSkeleton title="Estimates" />;
   if (err) return <div style={{ color: "crimson" }}>Error: {err}</div>;
   const typeMap = {
     interior: "Interior",
     exterior: "Exterior",
     handyman: "Multiple Services",
+  general_install: "General Install",
     drywall: "Drywall",
   };
 
@@ -298,7 +306,7 @@ const handleRegeneratePdf = async (quoteId) => {
       <header className="fe-page-header">
         <div>
           <span className="fe-eyebrow">Estimates</span>
-          <h1>Find an estimate</h1>
+          <h1>Find an estimate</h1><button type="button" className="crm-view-button" onClick={() => navigate("/crm/estimates/pipeline")}><span aria-hidden="true">▥</span> Pipeline view <span aria-hidden="true">→</span></button>
           <p>Search, review, and manage every customer estimate in one place.</p>
         </div>
         <button type="button" className="fe-primary-btn" onClick={() => navigate("/crm/estimates/create")}>
@@ -328,9 +336,9 @@ const handleRegeneratePdf = async (quoteId) => {
 
       {selectedIds.length > 0 && <div className="fe-bulk-toolbar" role="region" aria-label="Selected estimate actions">
         <label><input type="checkbox" aria-label="Select all visible estimates"
-          checked={filtered.length > 0 && filtered.every((item) => selectedIds.includes(item.id))}
-          ref={(element) => { if (element) element.indeterminate = filtered.some((item) => selectedIds.includes(item.id)) && !filtered.every((item) => selectedIds.includes(item.id)); }}
-          onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...filtered.map((item) => item.id)])] : prev.filter((id) => !filtered.some((item) => item.id === id)))} /> Select all shown</label>
+          checked={pagination.pageItems.length > 0 && pagination.pageItems.every((item) => selectedIds.includes(item.id))}
+          ref={(element) => { if (element) element.indeterminate = pagination.pageItems.some((item) => selectedIds.includes(item.id)) && !pagination.pageItems.every((item) => selectedIds.includes(item.id)); }}
+          onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...pagination.pageItems.map((item) => item.id)])] : prev.filter((id) => !pagination.pageItems.some((item) => item.id === id)))} /> Select all shown</label>
         <span aria-live="polite">{selectedIds.length} selected</span>
         <button type="button" className="fe-primary-btn" disabled={!selectedIds.length} onClick={() => { setOpenMenuId(null); setAction({ type: "forward", quotes: items.filter((item) => selectedIds.includes(item.id)) }); }}>Forward</button>
         <button type="button" className="fe-danger-btn" onClick={() => setDeleteQuotes(items.filter((item) => selectedIds.includes(item.id)))}>Delete</button>
@@ -341,7 +349,7 @@ const handleRegeneratePdf = async (quoteId) => {
           <table className="fe-table">
             <thead>
               <tr>
-                <th className="fe-selection-cell"><input type="checkbox" aria-label="Select all estimates shown" ref={(element) => { if (element) element.indeterminate = filtered.some((item) => selectedIds.includes(item.id)) && !filtered.every((item) => selectedIds.includes(item.id)); }} checked={filtered.length > 0 && filtered.every((item) => selectedIds.includes(item.id))} onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...filtered.map((item) => item.id)])] : prev.filter((id) => !filtered.some((item) => item.id === id)))} /></th>
+                <th className="fe-selection-cell"><input type="checkbox" aria-label="Select all estimates shown" ref={(element) => { if (element) element.indeterminate = pagination.pageItems.some((item) => selectedIds.includes(item.id)) && !pagination.pageItems.every((item) => selectedIds.includes(item.id)); }} checked={pagination.pageItems.length > 0 && pagination.pageItems.every((item) => selectedIds.includes(item.id))} onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...pagination.pageItems.map((item) => item.id)])] : prev.filter((id) => !pagination.pageItems.some((item) => item.id === id)))} /></th>
                 <th>Date</th>
                 <th>Client</th>
                 <th>Address</th>
@@ -355,7 +363,7 @@ const handleRegeneratePdf = async (quoteId) => {
             </thead>
 
             <tbody>
-              {filtered.map((x) => {
+              {pagination.pageItems.map((x) => {
                 const clientInitial = (x.clientName || "?").trim()[0]?.toUpperCase() || "?";
                 const typeLabel = typeMap[x.jobType] || x.jobType;
                 const typeClass = ["exterior", "drywall"].includes(x.jobType) ? x.jobType : "interior";
@@ -387,6 +395,7 @@ const handleRegeneratePdf = async (quoteId) => {
                         <div className="fe-client-meta">
                           <div className="fe-client-name">{x.clientName || "—"}</div>
                           <div className="fe-client-id">#{getQuoteNumber(x)}{x.parentQuoteId && <div>Change order for #{x.parentQuoteNumber}</div>}</div>
+                          <button type="button" className="jc-estimate-link crm-cost-button" onClick={event => { event.stopPropagation(); navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`); }}>Job Costs</button>
                         </div>
                       </div>
                     </td>
@@ -535,7 +544,7 @@ const handleRegeneratePdf = async (quoteId) => {
         </div>
 
         <div className="fe-mobile-list">
-          {filtered.map((x) => {
+          {pagination.pageItems.map((x) => {
             const typeLabel = typeMap[x.jobType] || x.jobType;
             const typeClass = ["exterior", "drywall"].includes(x.jobType) ? x.jobType : "interior";
             const isDeleting = deletingId === x.id;
@@ -579,6 +588,7 @@ const handleRegeneratePdf = async (quoteId) => {
                 </div>
 
                 <div className="fe-mobile-actions">
+                  <button type="button" className="fe-mobile-open crm-cost-button" onClick={() => navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`)}>Job Costs</button>
                   <button type="button" className="fe-mobile-open" onClick={() => navigate(`/quote/${x.id}`)}>
                     Open Estimate
                   </button>
@@ -618,6 +628,7 @@ const handleRegeneratePdf = async (quoteId) => {
         </div>
       </div>
 
+    <ListPagination {...pagination} label="estimates" />
       {followUpQuote && <FollowUpSettings quote={followUpQuote} onClose={() => setFollowUpQuote(null)} onSaved={(settings) => { setFollowUpQuote(null); setNotice(settings.activityRecorded === false ? "Follow-up status saved, but the customer activity log could not be updated." : "Follow-up status saved. Email follow-ups remain inactive."); }} />}
       {action && <EstimateActionModal action={action} onClose={() => setAction(null)} onComplete={(data) => {
         if (data.quote) setItems((prev) => [data.quote, ...prev]);
@@ -645,7 +656,7 @@ const handleRegeneratePdf = async (quoteId) => {
           </div>
 
           {historyLoading ? (
-            <div className="modal-body">Loading…</div>
+            <CrmLoading title="history" compact />
           ) : historyErr ? (
             <div className="modal-body error">{historyErr}</div>
           ) : (

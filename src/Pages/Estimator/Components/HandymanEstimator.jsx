@@ -1,3 +1,4 @@
+import "../../../Styling/CrmLoading.css";
 import CrmModal from "../../../Components/CrmModal";
 import { showNotice } from "../../../Components/CrmDialog";
 import React, { useEffect, useMemo, useState } from "react";
@@ -57,10 +58,15 @@ export default function HandymanEstimator({
 }) {
   const activeCustomer = customer || initialQuote?.customer || null;
 
+  const isInstall = quoteJobType === "general_install";
+  const [packagesEnabled, setPackagesEnabled] = useState(() => isInstall && !!initialQuote?.scopePackages?.length);
+  const [bestScope, setBestScope] = useState(() => initialQuote?.scopePackages?.find(p => p.key === 'best')?.lineItems?.[0]?.description || '');
+  const [bestPrice, setBestPrice] = useState(() => String(initialQuote?.scopePackages?.find(p => p.key === 'best')?.total ?? ''));
   const [items, setItems] = useState(() => {
-    if (initialQuote?.lineItems?.length) {
-      return initialQuote.lineItems.map((it) => ({
-        id: makeId(),
+    const restoredItems = isInstall && initialQuote?.id ? initialQuote?.scopePackages?.find(p => p.key === 'good')?.lineItems || initialQuote?.lineItems : initialQuote?.lineItems;
+    if (restoredItems?.length) {
+      return restoredItems.map((it) => ({
+        id: it.id || makeId(),
         title: it.title || "",
         desc: it.description || "",
         price: String(it.price ?? ""),
@@ -75,22 +81,6 @@ export default function HandymanEstimator({
   const [uploadingPhotoId, setUploadingPhotoId] = useState(null);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
 
-  useEffect(() => {
-    if (!onDraftChange || mode === "edit") return;
-    const timeout = setTimeout(() => {
-      onDraftChange({
-        jobType: quoteJobType,
-        customer: activeCustomer,
-        lineItems: items.map((item) => ({
-          title: item.title,
-          description: item.desc,
-          price: item.price,
-          photos: item.photos,
-        })),
-      });
-    }, 250);
-    return () => clearTimeout(timeout);
-  }, [activeCustomer, items, mode, onDraftChange, quoteJobType]);
 
   const pendingDeleteItem =
     items.find((item) => item.id === pendingDeleteId) || null;
@@ -100,6 +90,27 @@ export default function HandymanEstimator({
     [items]
   );
 
+  const scopePackages = useMemo(() => [{key:'good',label:'Good',total:grandTotal,lineItems:items.map(it=>({id:it.id,title:it.title,description:it.desc,price:safeNumber(it.price),photos:it.photos,excluded:false})).filter(it=>it.title.trim() && it.description.trim() && it.price>0)}, {key:'best',label:'Best',total:safeNumber(bestPrice),lineItems:[{id:'install-best',title:'Best package',description:bestScope.trim(),price:safeNumber(bestPrice),excluded:false,photos:[]}]}], [items, grandTotal, bestScope, bestPrice]);
+  useEffect(() => {
+    if (!onDraftChange || mode === "edit") return;
+    const timeout = setTimeout(() => {
+      onDraftChange({
+        jobType: quoteJobType,
+        scopePackages: packagesEnabled ? scopePackages : [],
+        customer: activeCustomer,
+        lineItems: items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          description: item.desc,
+          price: item.price,
+          photos: item.photos,
+        })),
+      });
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [activeCustomer, items, mode, onDraftChange, quoteJobType, packagesEnabled, scopePackages]);
+
+  const packagesValid = !packagesEnabled || (bestScope.trim() && Number.isFinite(Number(bestPrice)) && Number(bestPrice) > grandTotal);
   const canCreate = useMemo(() => {
     const hasCustomer =
       activeCustomer?.firstName?.trim() &&
@@ -110,8 +121,8 @@ export default function HandymanEstimator({
     (it) => it.title.trim() && it.desc.trim() && safeNumber(it.price) > 0
   );
 
-    return !!hasCustomer && hasValidLine && grandTotal > 0;
-  }, [activeCustomer, items, grandTotal]);
+    return !!hasCustomer && hasValidLine && grandTotal > 0 && packagesValid;
+  }, [activeCustomer, items, grandTotal, packagesValid]);
 
   const addRow = () => {
     setItems((prev) => [
@@ -194,6 +205,7 @@ export default function HandymanEstimator({
 
   const lineItems = items
     .map((it) => ({
+      id: it.id,
       title: it.title.trim(),
       description: it.desc.trim(),
       price: safeNumber(it.price),
@@ -216,6 +228,9 @@ export default function HandymanEstimator({
       },
 
       lineItems,
+      scopePackages: isInstall ? (packagesEnabled ? scopePackages : []) : undefined,
+      selectedPackageKey: isInstall ? (packagesEnabled ? (initialQuote?.selectedPackageKey === 'best' ? 'best' : 'good') : null) : undefined,
+      packageBaseTotal: isInstall ? grandTotal : undefined,
       grandTotal,
       companyName: initialQuote?.companyName || "Brushline Services",
       validForDays: initialQuote?.validForDays || 30,
@@ -307,6 +322,7 @@ export default function HandymanEstimator({
       </p>
       </div>
 
+      {isInstall && <section className="install-package-editor"><label><input type="checkbox" checked={packagesEnabled} onChange={e=>setPackagesEnabled(e.target.checked)} /> Offer Good / Best packages</label><p>{packagesEnabled ? 'The work items below make up Good. Enter the complete Best scope and its total price, including everything it covers.' : 'Optional: offer two scopes for the client to choose from.'}</p>{packagesEnabled && <div className="install-package-fields"><label>Best — complete scope<textarea value={bestScope} onChange={e=>setBestScope(e.target.value)} rows={4}/></label><label>Best — total price ($)<input type="number" min="0" step="0.01" value={bestPrice} onChange={e=>setBestPrice(e.target.value)}/></label><p>Good: {money(grandTotal)} · Best: {money(bestPrice)}. Best must cost more than Good. Good is selected initially; the client can switch before approval.</p></div>}</section>}
       <div
         className="quick-items-panel"
       >
