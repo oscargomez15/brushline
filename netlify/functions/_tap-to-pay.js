@@ -355,6 +355,9 @@ async function handleTapRefund(payment, { siteID, token, refundStatus = null, no
     return "refund_deposit";
   }
 
+  // One alert per payment and kind of refund: only when this event changed the link's note (a refund.updated for the
+  // same refund raises nothing), so it doesn't lean on the notification store's own dedupe.
+  if (!noted.changed) return "refund_invoice";
   const partly = outcome === "partially_refunded";
   await recordNotification(`tap-refund:${paymentId}:${outcome}`, {
     type: "payment",

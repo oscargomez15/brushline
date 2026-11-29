@@ -999,6 +999,10 @@ test("invoice tap refunded: payment row stays, Oscar alerted once with invoice n
   assert.equal(inv.balanceDue, 900);
   const alerts = w.notifications().filter((n) => n.title === "Tap to Pay payment refunded — update the invoice");
   assert.equal(alerts.length, 1, "idempotent");
+  // A re-sent refund writes no alert at all (no reliance on the notification store's dedupe).
+  w.rowsOf("crm_notification_events").clear();
+  assert.equal(parse(await deliver(w, "refund.updated", refundOf(p))).result, "refund_invoice");
+  assert.equal(w.notifications().length, 0, "no alert written for an already-noted refund");
   assert.equal(alerts[0].detail, "Jane Customer · INV-1001 · Refunded in Whop $103.09 · recorded $100.00");
   assert.equal(alerts[0].href, "/crm/invoices/edit/inv1");
   assert.equal(alerts[0].type, "payment");
