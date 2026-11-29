@@ -1175,3 +1175,24 @@ test("editor: save twice in a row on an invoice with payments, the second save i
   const afterSave = save.slice(save.indexOf("setDirty(false);"));
   assert.ok(afterSave.includes("baselineRef.current = await fetchInvoice();"), "baseline re-read from the server after a save");
 });
+
+test("race: link record writes are conditional; an entry written meanwhile (declined attempt) is kept when the tap records", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const key = `link/${link.id}`;
+  let raced = false;
+  w.hooks.afterRead = async (store, id) => {
+    if (store !== "whop_tap_links" || id !== key || raced) return;
+    raced = true;
+    // Another delivery for the same link (a declined attempt) lands between the tap's read and its write.
+    const declined = paymentFor(w, link, { id: "pay_declined", status: "open", substatus: "failed", decline_code: "generic_decline" });
+    assert.equal(parse(await deliver(w, "payment.failed", declined)).result, "not_paid");
+  };
+  const tap = paymentFor(w, link);
+  assert.equal(parse(await deliver(w, "payment.succeeded", tap)).result, "recorded");
+  assert.ok(raced);
+  const stored = w.row("whop_tap_links", key);
+  assert.deepEqual(stored.payments.map((p) => [p.paymentId, p.result]).sort(), [["pay_declined", "not_paid"], [tap.id, "recorded"]].sort());
+  assert.equal(stored.status, "recorded");
+  assert.equal(stored.recordedPaymentId, tap.id);
+});

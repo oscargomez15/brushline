@@ -168,22 +168,24 @@ async function handleTapPayment(data, { whop, siteID, token, nowIso = new Date()
     return "unmatched";
   }
 
-  const save = (next) => links.setJSON(linkKey(link.id), next);
+  // Link record writes go onto the latest stored record with a conditional write (re-read on a conflict), so two
+  // events for the same link (a declined then a paid attempt, a refund note) never drop each other's entries.
+  const save = (change) => updateWithEtag(links, linkKey(link.id), (current) => (current ? { value: change(current) } : null));
   const already = (link.payments || []).find((p) => p.paymentId === paymentId);
   if (already && (already.result === "recorded" || already.result === "flagged")) return "unchanged";
 
   if (outcome !== "paid") {
     // Declined / pending / open: nothing to record. Keep the last status for support.
     if (already && already.status === payment.status && already.substatus === payment.substatus) return "unchanged";
-    await save(withLinkPayment(link, { paymentId, result: "not_paid", status: payment.status || null, substatus: payment.substatus || null }, nowIso));
+    await save((cur) => withLinkPayment(cur, { paymentId, result: "not_paid", status: payment.status || null, substatus: payment.substatus || null }, nowIso));
     return "not_paid";
   }
 
   const flag = async (code) => {
-    await save({
-      ...withLinkPayment(link, { paymentId, result: "flagged", reason: code, chargedCents: chargedUsdCents(payment) }, nowIso),
-      status: link.status === "recorded" ? "recorded" : "flagged",
-    });
+    await save((cur) => ({
+      ...withLinkPayment(cur, { paymentId, result: "flagged", reason: code, chargedCents: chargedUsdCents(payment) }, nowIso),
+      status: cur.status === "recorded" ? "recorded" : "flagged",
+    }));
     await recordNotification(`tap-flag:${paymentId}`, notificationFor(link, payment, code));
     log.warn("whop-webhook: Tap to Pay payment flagged", { paymentId, linkId: link.id, reason: code });
     return "flagged";
@@ -208,11 +210,11 @@ async function handleTapPayment(data, { whop, siteID, token, nowIso = new Date()
     : await recordOnQuote(link, payment, { inPerson, amountCheck, siteID, token, nowIso });
   if (result !== "recorded") return flag(result);
 
-  await save({
-    ...withLinkPayment(link, { paymentId, result: "recorded", inPerson, chargedCents: amountCheck.chargedCents, tipCents: amountCheck.tipCents, taxCents: amountCheck.taxCents }, nowIso),
+  await save((cur) => ({
+    ...withLinkPayment(cur, { paymentId, result: "recorded", inPerson, chargedCents: amountCheck.chargedCents, tipCents: amountCheck.tipCents, taxCents: amountCheck.taxCents }, nowIso),
     status: "recorded",
     recordedPaymentId: paymentId,
-  });
+  }));
   await links.delete?.(openKey(link.kind, link.docId, link.amountCents));
   return "recorded";
 }
