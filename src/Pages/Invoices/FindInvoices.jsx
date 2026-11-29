@@ -1,3 +1,4 @@
+import ListPagination, { useListPagination } from "../../Components/ListPagination";
 import CrmModal from "../../Components/CrmModal";
 import { showNotice, confirmAction } from "../../Components/CrmDialog";
 import "../../Styling/FindEstimate.css";
@@ -213,6 +214,9 @@ export default function FindInvoices() {
     });
   }, [items, q]);
 
+  const pagination = useListPagination(filtered, q);
+  useEffect(() => { setOpenMenuId(null); }, [pagination.page, q]);
+
   if (loading) return <FindPageSkeleton title="Invoices" />;
   if (err) return <div style={{ color: "crimson" }}>Error: {err}</div>;
 
@@ -272,7 +276,7 @@ export default function FindInvoices() {
             </thead>
 
             <tbody>
-              {filtered.map((x) => {
+              {pagination.pageItems.map((x) => {
                 const clientInitial =
                   (x.clientName || "?").trim()[0]?.toUpperCase() || "?";
                 const isDeleting = deletingId === x.id;
@@ -409,7 +413,7 @@ export default function FindInvoices() {
           </table>
         </div>
         <div className="fe-mobile-list">
-          {filtered.map((x) => {
+          {pagination.pageItems.map((x) => {
             const isDeleting = deletingId === x.id;
             return (
               <article className="fe-mobile-card invoice-mobile-card" key={`mobile-${x.id}`}>
@@ -449,6 +453,7 @@ export default function FindInvoices() {
           {filtered.length === 0 ? <div className="fe-empty fe-mobile-empty">No invoices found.</div> : null}
         </div>
       </div>
+    <ListPagination {...pagination} label="invoices" />
       {paymentOpen && paymentInvoice && (
         <CrmModal label="Record payment" className="modal-backdrop" onClick={() => { if (!recordingPayment) closePaymentModal(); }}>
             <div className="modal-card payment-modal" onClick={(e) => e.stopPropagation()}>

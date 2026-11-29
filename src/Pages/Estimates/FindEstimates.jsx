@@ -1,3 +1,4 @@
+import ListPagination, { useListPagination } from "../../Components/ListPagination";
 import CrmModal from "../../Components/CrmModal";
 import { showNotice, confirmAction } from "../../Components/CrmDialog";
 import FollowUpSettings from "./FollowUpSettings";
@@ -273,6 +274,9 @@ const handleRegeneratePdf = async (quoteId) => {
     });
   }, [items, q]);
 
+  const pagination = useListPagination(filtered, q);
+  useEffect(() => { setOpenMenuId(null); setSelectedIds([]); }, [pagination.page, q]);
+
   if (loading) return <FindPageSkeleton title="Estimates" />;
   if (err) return <div style={{ color: "crimson" }}>Error: {err}</div>;
   const typeMap = {
@@ -288,7 +292,7 @@ const handleRegeneratePdf = async (quoteId) => {
       <header className="fe-page-header">
         <div>
           <span className="fe-eyebrow">Estimates</span>
-          <h1>Find an estimate</h1>
+          <h1>Find an estimate</h1><button type="button" onClick={() => navigate("/crm/estimates/pipeline")}>Pipeline view</button>
           <p>Search, review, and manage every customer estimate in one place.</p>
         </div>
         <button type="button" className="fe-primary-btn" onClick={() => navigate("/crm/estimates/create")}>
@@ -318,9 +322,9 @@ const handleRegeneratePdf = async (quoteId) => {
 
       {selectedIds.length > 0 && <div className="fe-bulk-toolbar" role="region" aria-label="Selected estimate actions">
         <label><input type="checkbox" aria-label="Select all visible estimates"
-          checked={filtered.length > 0 && filtered.every((item) => selectedIds.includes(item.id))}
-          ref={(element) => { if (element) element.indeterminate = filtered.some((item) => selectedIds.includes(item.id)) && !filtered.every((item) => selectedIds.includes(item.id)); }}
-          onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...filtered.map((item) => item.id)])] : prev.filter((id) => !filtered.some((item) => item.id === id)))} /> Select all shown</label>
+          checked={pagination.pageItems.length > 0 && pagination.pageItems.every((item) => selectedIds.includes(item.id))}
+          ref={(element) => { if (element) element.indeterminate = pagination.pageItems.some((item) => selectedIds.includes(item.id)) && !pagination.pageItems.every((item) => selectedIds.includes(item.id)); }}
+          onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...pagination.pageItems.map((item) => item.id)])] : prev.filter((id) => !pagination.pageItems.some((item) => item.id === id)))} /> Select all shown</label>
         <span aria-live="polite">{selectedIds.length} selected</span>
         <button type="button" className="fe-primary-btn" disabled={!selectedIds.length} onClick={() => { setOpenMenuId(null); setAction({ type: "forward", quotes: items.filter((item) => selectedIds.includes(item.id)) }); }}>Forward</button>
         <button type="button" className="fe-danger-btn" onClick={() => setDeleteQuotes(items.filter((item) => selectedIds.includes(item.id)))}>Delete</button>
@@ -331,7 +335,7 @@ const handleRegeneratePdf = async (quoteId) => {
           <table className="fe-table">
             <thead>
               <tr>
-                <th className="fe-selection-cell"><input type="checkbox" aria-label="Select all estimates shown" ref={(element) => { if (element) element.indeterminate = filtered.some((item) => selectedIds.includes(item.id)) && !filtered.every((item) => selectedIds.includes(item.id)); }} checked={filtered.length > 0 && filtered.every((item) => selectedIds.includes(item.id))} onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...filtered.map((item) => item.id)])] : prev.filter((id) => !filtered.some((item) => item.id === id)))} /></th>
+                <th className="fe-selection-cell"><input type="checkbox" aria-label="Select all estimates shown" ref={(element) => { if (element) element.indeterminate = pagination.pageItems.some((item) => selectedIds.includes(item.id)) && !pagination.pageItems.every((item) => selectedIds.includes(item.id)); }} checked={pagination.pageItems.length > 0 && pagination.pageItems.every((item) => selectedIds.includes(item.id))} onChange={(event) => setSelectedIds((prev) => event.target.checked ? [...new Set([...prev, ...pagination.pageItems.map((item) => item.id)])] : prev.filter((id) => !pagination.pageItems.some((item) => item.id === id)))} /></th>
                 <th>Date</th>
                 <th>Client</th>
                 <th>Address</th>
@@ -345,7 +349,7 @@ const handleRegeneratePdf = async (quoteId) => {
             </thead>
 
             <tbody>
-              {filtered.map((x) => {
+              {pagination.pageItems.map((x) => {
                 const clientInitial = (x.clientName || "?").trim()[0]?.toUpperCase() || "?";
                 const typeLabel = typeMap[x.jobType] || x.jobType;
                 const typeClass = ["exterior", "drywall"].includes(x.jobType) ? x.jobType : "interior";
@@ -526,7 +530,7 @@ const handleRegeneratePdf = async (quoteId) => {
         </div>
 
         <div className="fe-mobile-list">
-          {filtered.map((x) => {
+          {pagination.pageItems.map((x) => {
             const typeLabel = typeMap[x.jobType] || x.jobType;
             const typeClass = ["exterior", "drywall"].includes(x.jobType) ? x.jobType : "interior";
             const isDeleting = deletingId === x.id;
@@ -610,6 +614,7 @@ const handleRegeneratePdf = async (quoteId) => {
         </div>
       </div>
 
+    <ListPagination {...pagination} label="estimates" />
       {followUpQuote && <FollowUpSettings quote={followUpQuote} onClose={() => setFollowUpQuote(null)} onSaved={(settings) => { setFollowUpQuote(null); setNotice(settings.activityRecorded === false ? "Follow-up status saved, but the customer activity log could not be updated." : "Follow-up status saved. Email follow-ups remain inactive."); }} />}
       {action && <EstimateActionModal action={action} onClose={() => setAction(null)} onComplete={(data) => {
         if (data.quote) setItems((prev) => [data.quote, ...prev]);

@@ -1,3 +1,4 @@
+import ListPagination, { useListPagination } from "../../Components/ListPagination";
 import CrmModal from "../../Components/CrmModal";
 import CustomerActivity from "./CustomerActivity";
 import React, { useEffect, useMemo, useState } from "react";
@@ -77,7 +78,7 @@ export default function CustomersList() {
       }
 
       const url = new URL("/.netlify/functions/list-customers", window.location.origin);
-      url.searchParams.set("limit", "100");
+      url.searchParams.set("all", "true");
 
       const res = await fetch(url.toString(), {
         headers: {
@@ -222,6 +223,8 @@ export default function CustomersList() {
     }
   };
 
+  const pagination = useListPagination(rows, q);
+
   if (activityCustomer) return <CustomerActivity customer={activityCustomer} onBack={() => setActivityCustomer(null)} />;
 
   if (loading) {
@@ -292,7 +295,7 @@ export default function CustomersList() {
                   </td>
                 </tr>
               ) : (
-                rows.map((customer) => {
+                pagination.pageItems.map((customer) => {
                   const initial =
                     customer?.fullName?.trim()?.[0]?.toUpperCase() ||
                     customer?.firstName?.trim()?.[0]?.toUpperCase() ||
@@ -342,7 +345,7 @@ export default function CustomersList() {
       </div>
 
       <div className="customers-mobile-list">
-        {rows.map((customer) => {
+        {pagination.pageItems.map((customer) => {
           const fullName = customer.fullName || `${customer.firstName || ""} ${customer.lastName || ""}`.trim() || "Unnamed Customer";
           const initial = fullName.trim()[0]?.toUpperCase() || "?";
           const fullAddress = customer.unit ? `${customer.address || ""}, ${customer.unit}` : customer.address || "";
@@ -372,6 +375,7 @@ export default function CustomersList() {
         {rows.length === 0 ? <div className="customers-empty">No customers found.</div> : null}
       </div>
 
+    <ListPagination {...pagination} label="customers" />
       {editOpen && (
       <CrmModal label="Edit customer" className="customers-modal-backdrop" onClick={() => { if (!savingEdit) closeEditModal(); }}>
         <div

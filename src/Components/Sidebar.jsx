@@ -135,7 +135,8 @@ export default function Sidebar() {
           onToggle={() => toggleMenu("estimates")}
           >
               <NavItem
-              to="/crm/estimates/find"
+              to="/crm/estimates/pipeline" label="Pipeline" icon={<FiFileText />} collapsed={collapsed} indent />
+              <NavItem to="/crm/estimates/find"
               label="Find"
               icon={<FiSearch />}
               collapsed={collapsed}
@@ -219,6 +220,7 @@ export default function Sidebar() {
 
         {mobileMenu === "estimates" && (
           <div className="crm-mobile-dropdown">
+            <NavLink className="crm-mobile-dd-item" to="/crm/estimates/pipeline"><FiFileText /> <span>Pipeline</span></NavLink>
             <NavLink className="crm-mobile-dd-item" to="/crm/estimates/find">
               <FiSearch /> <span>Find</span>
             </NavLink>

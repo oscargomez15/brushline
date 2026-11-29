@@ -30,6 +30,7 @@ const HomeServices = lazy(() => import("./Pages/HomeServices"));
 const CRMLayout = lazy(() => import("./Layouts/CRMLayout"));
 const Estimator = lazy(() => import("./Pages/Estimator/Estimator"));
 const QuotePage = lazy(() => import("./Pages/Quote/QuotePage"));
+const EstimatePipeline = lazy(() => import("./Pages/Estimates/EstimatePipeline"));
 const FindEstimates = lazy(() => import("./Pages/Estimates/FindEstimates"));
 const StartEstimate = lazy(() => import("./Pages/Estimator/Components/StartEstimate").then((module) => ({ default: module.StartEstimate })));
 const CustomersList = lazy(() => import("./Pages/Customers/CustomersList"));
@@ -135,6 +136,7 @@ function App() {
             <Route path="metrics" element={<Metrics />} />
             <Route path="dashboard" element={<Dashboard />} />
 
+            <Route path="estimates/pipeline" element={<EstimatePipeline />} />
             <Route path="estimates/find" element={<FindEstimates />} />
             <Route path="estimates/create" element={<StartEstimateRoute />} />
             <Route path="estimates/edit/:id" element={<EditEstimateRoute />} />
