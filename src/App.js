@@ -136,7 +136,8 @@ function App() {
             <Route path="metrics" element={<Metrics />} />
             <Route path="dashboard" element={<Dashboard />} />
 
-            <Route path="estimates/pipeline" element={<EstimatePipeline />} />
+            <Route path="jobs/pipeline" element={<EstimatePipeline key="jobs" production />} />
+            <Route path="estimates/pipeline" element={<EstimatePipeline key="estimates" />} />
             <Route path="estimates/find" element={<FindEstimates />} />
             <Route path="estimates/create" element={<StartEstimateRoute />} />
             <Route path="estimates/edit/:id" element={<EditEstimateRoute />} />

@@ -37,3 +37,15 @@ test('dragging a handle into another column saves the destination stage', async(
  await screen.findByText('Customer saved in Discussing / Revising.');
  expect(JSON.parse(fetch.mock.calls[1][1].body).stage).toBe('discussing');rect.mockRestore();delete window.PointerEvent;
 });
+
+const productionJob = {...job,stage:'ready',scheduledDate:'',crew:'',startedAt:null,completedAt:null,payment:{label:'Unpaid',paid:0,balance:5000,unbilled:1,invoices:[],fullyPaid:false},changeOrders:[]};
+test('cards start compact and reveal details on demand',async()=>{
+ global.fetch=jest.fn().mockResolvedValue(response({items:[job]}));const {container}=render(<MemoryRouter><EstimatePipeline /></MemoryRouter>);await screen.findByText('Customer');const details=container.querySelector('details');expect(details.open).toBe(false);fireEvent.click(within(details).getByText('Details'));expect(details.open).toBe(true);expect(screen.getByRole('combobox',{name:'Stage for Customer'})).toBeTruthy();
+});
+test('production scheduling asks for date and crew then saves through Jobs endpoint',async()=>{
+ global.fetch=jest.fn().mockResolvedValueOnce(response({items:[productionJob]})).mockResolvedValueOnce(response({item:{...productionJob,stage:'scheduled',crew:'Crew A',scheduledDate:'2026-12-01',revision:1}}));render(<MemoryRouter><EstimatePipeline production /></MemoryRouter>);
+ fireEvent.change(await screen.findByLabelText('Stage for Customer'),{target:{value:'scheduled'}});fireEvent.change(screen.getByLabelText('Scheduled date'),{target:{value:'2026-12-01'}});fireEvent.change(screen.getByLabelText('Assigned crew'),{target:{value:'Crew A'}});fireEvent.click(screen.getByRole('button',{name:'Save details'}));await screen.findByText('Customer saved in Scheduled.');expect(fetch.mock.calls[1][0]).toBe('/.netlify/functions/job-pipeline');expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({stage:'scheduled',crew:'Crew A',scheduledDate:'2026-12-01'});
+});
+test('unpaid job cannot be closed by moving a card',async()=>{
+ global.fetch=jest.fn().mockResolvedValue(response({items:[{...productionJob,stage:'completed',startedAt:'2026-11-01',completedAt:'2026-11-02'}]}));render(<MemoryRouter><EstimatePipeline production /></MemoryRouter>);fireEvent.change(await screen.findByLabelText('Stage for Customer'),{target:{value:'closed'}});await screen.findByRole('alert');expect(fetch).toHaveBeenCalledTimes(1);expect(screen.getByLabelText('Stage for Customer').value).toBe('completed');
+});
