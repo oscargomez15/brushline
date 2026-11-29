@@ -129,11 +129,19 @@ exports.handler = async (event, context) => {
     };
     if (input.preview === true) return json(200, { ok: true, preview: true, ...summary });
 
-    // Same document and amount with an unpaid link already made (double taps on the button): reuse it.
+    // Same document and amount with an unpaid link already made (double taps on the button): reuse it, only when it was
+    // made in the same Whop environment and account (a sandbox link never reaches a production customer).
     const links = linkStore(siteID, token);
     const open = await links.get(openKey(kind, id, doc.amountCents), { type: "json" });
     const existing = open?.linkId ? await links.get(linkKey(open.linkId), { type: "json" }) : null;
-    if (existing && existing.status === "open" && existing.totalCents === charge.totalCents && !(existing.payments || []).length) {
+    if (
+      existing &&
+      existing.status === "open" &&
+      existing.totalCents === charge.totalCents &&
+      !(existing.payments || []).length &&
+      existing.environment === whop.environment &&
+      existing.accountId === whop.accountId
+    ) {
       return json(200, { ok: true, reused: true, url: existing.url, linkId: existing.id, ...summary });
     }
 
@@ -190,6 +198,7 @@ exports.handler = async (event, context) => {
       createdAt: now,
       createdBy: { id: user.sub || null },
       environment: whop.environment,
+      accountId: whop.accountId,
     };
     await links.setJSON(linkKey(linkId), link);
     await links.setJSON(planKey(planId), { linkId });

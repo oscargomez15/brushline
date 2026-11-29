@@ -1109,3 +1109,20 @@ test("tap refund says succeeded but Whop still reads the payment as paid: 503, n
   assert.equal(parse(await w.fn("whop-webhook.js")(req)).result, "refund_invoice");
   assert.equal(w.notifications().filter((n) => /Tap to Pay payment refunded/.test(n.title)).length, 1);
 });
+
+test("a stored Tap to Pay link is reused only in the same Whop environment and account", async () => {
+  const w = world();
+  const a = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  assert.deepEqual([a.link.environment, a.link.accountId], ["sandbox", "biz_test123"]);
+  assert.equal((await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 })).reused, true);
+  // The same open link recorded under another environment / account (or before accountId was stored): a fresh link.
+  for (const change of [{ environment: "production" }, { accountId: "biz_other" }, { accountId: undefined }]) {
+    const key = `link/${a.link.id}`;
+    w.rowsOf("whop_tap_links").set(key, { ...a.link, ...change });
+    const b = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+    assert.notEqual(b.reused, true, JSON.stringify(change));
+    assert.notEqual(b.url, a.url);
+    w.rowsOf("whop_tap_links").set(key, a.link);
+    w.rowsOf("whop_tap_links").set(`open/invoice/inv1/10000`, { linkId: a.link.id });
+  }
+});
