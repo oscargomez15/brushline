@@ -1,10 +1,12 @@
+import CrmLoading from "./CrmLoading";
 import React from "react";
 import "../Styling/FindPageSkeleton.css";
 
 export default function FindPageSkeleton({ title = "Records" }) {
   return (
-    <div className="find-skeleton" role="status" aria-live="polite" aria-label={`Loading ${title.toLowerCase()}`}>
-      <div className="find-skeleton-heading">
+    <div className="find-skeleton">
+      <CrmLoading title={title} compact />
+      <div className="find-skeleton-heading" aria-hidden="true">
         <div>
           <div className="skeleton-line skeleton-kicker" />
           <div className="skeleton-line skeleton-title" />
@@ -13,7 +15,7 @@ export default function FindPageSkeleton({ title = "Records" }) {
         <div className="skeleton-block skeleton-action" />
       </div>
 
-      <div className="skeleton-search-panel">
+      <div className="skeleton-search-panel" aria-hidden="true">
         <div className="skeleton-block skeleton-search" />
         <div className="skeleton-line skeleton-count" />
       </div>
@@ -32,7 +34,7 @@ export default function FindPageSkeleton({ title = "Records" }) {
           </div>
         ))}
       </div>
-      <span className="sr-only">Loading {title.toLowerCase()}…</span>
+
     </div>
   );
 }

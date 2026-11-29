@@ -1,3 +1,4 @@
+const { normalizeInstallPackages } = require("./_install-packages");
 const { trackEmail } = require("./_customer-activity");
 const { getStore } = require("@netlify/blobs");
 const { DEFAULT_TERMS_TEXT, DEFAULT_TERMS_VERSION } = require("./_terms");
@@ -222,6 +223,7 @@ exports.handler = async (event, context) => {
     const pdfStore = getStore("quotes_pdfs", { siteID, token });
 
     const payload = JSON.parse(event.body || "{}");
+    try { normalizeInstallPackages(payload); } catch(error) { return json(400, {error:error.message}); }
     const id = safeStr(payload.id);
     if (!id) return json(400, { error: "Missing quote id" });
 

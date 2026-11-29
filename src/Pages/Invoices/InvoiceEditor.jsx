@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import CrmModal from "../../Components/CrmModal";
 import { showNotice } from "../../Components/CrmDialog";
 import SendConfirmationModal from "../../Components/SendConfirmationModal";
@@ -389,7 +390,7 @@ try {
   };
 
   if (loading) {
-    return <div className="invoice-page"><div className="invoice-state">Loading invoice…</div></div>;
+    return <CrmLoading title="invoice" />;
   }
 
 const handlePreviewInvoice = () => {

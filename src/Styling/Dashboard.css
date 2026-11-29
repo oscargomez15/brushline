@@ -705,6 +705,17 @@
 @media(max-width:700px){.dashboard-grid .db-stat-card{grid-column:span 12}}
 .dashboard-grid{align-items:start}.db-card-label{margin-bottom:4px}.db-card-value,.db-close-rate-main,.db-revenue-main{margin-top:0;font-size:32px;line-height:1.05}.db-revenue-card,.db-chart-card{border-top:4px solid #2563eb}.db-revenue-card{grid-column:span 4}.db-chart-card{grid-column:span 8}.db-appointments-card{border-top:4px solid #7c3aed}.db-appointment-list time{display:block}.db-recent-card{border-top:4px solid #059669}@media(max-width:900px){.db-revenue-card,.db-chart-card,.db-appointments-card,.db-recent-card{grid-column:span 12}}
 
+/* Pair the revenue and average job size widgets above the monthly chart. */
+.dashboard-grid .db-revenue-card,
+.dashboard-grid .db-average-job-card { grid-column: span 6; }
+.db-average-job-card { order: 6; border-top: 4px solid #2563eb; }
+.db-average-job-card .db-card-label { margin-top: 0; }
+.dashboard-grid .db-chart-card { grid-column: span 12; }
+@media (max-width: 700px) {
+  .dashboard-grid .db-revenue-card,
+  .dashboard-grid .db-average-job-card { grid-column: span 12; }
+}
+
 /* Anchor availability to the active date, keeping slots reachable by pointer. */
 .db-calendar-preview .db-booking-tooltip { bottom:auto; max-height:320px; overflow:auto; }
 .db-time-slots { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
@@ -720,3 +731,5 @@
 .db-hover-appointments li { display:grid; gap:4px; padding-bottom:10px; border-bottom:1px solid #334155; }
 .db-hover-appointments li:last-child { padding-bottom:0; border-bottom:0; }
 .db-hover-appointments span { color:#cbd5e1; }
+.dashboard-grid .db-follow-ups{grid-column:span 12;order:2;border-top:4px solid #d97706;background:linear-gradient(120deg,#fffbeb,#fff 65%)}.db-follow-ups header,.db-follow-ups article{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.db-follow-ups h3{margin:0 0 8px}.db-follow-ups p{font-size:13px;color:#526576}.db-follow-ups article{border-top:1px solid #eee4cf;padding:16px 0}.db-follow-ups small{color:#64748b}.db-follow-ups button{padding:8px 12px;border:1px solid #d6dce4;border-radius:8px;background:white;color:#334155;cursor:pointer}.db-follow-ups button:disabled{opacity:.5;cursor:default}.db-follow-up-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px}.db-follow-ups [role=alert]{color:#b42318}
+.db-follow-ups .db-send-follow-up,.db-follow-up-preview button:last-child{background:#1d4ed8;border-color:#1d4ed8;color:#fff;font-weight:700}.db-follow-up-preview{background:white;border-radius:16px;padding:24px;width:min(620px,90vw);max-height:85vh;overflow:auto;color:#162b3d}.db-follow-up-preview h2{margin-top:0}.db-follow-up-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 inherit;background:#f8fafc;padding:18px;border:1px solid #e2e8f0;border-radius:10px}.db-follow-up-preview>div{display:flex;justify-content:flex-end;gap:10px}.db-follow-up-preview [role=alert]{color:#b42318}

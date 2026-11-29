@@ -1,7 +1,9 @@
+import CrmLoading from "../../Components/CrmLoading";
 import React, { useEffect, useMemo, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
 import { Link } from "react-router-dom";
 import "../../Styling/Dashboard.css";
+import EstimateFollowUps from "./EstimateFollowUps";
 import UpcomingAppointments from "./UpcomingAppointments";
 
 const DASHBOARD_CACHE_KEY = "brushlineDashboardStats";
@@ -114,6 +116,7 @@ export default function Dashboard() {
     if (loading) {
     return (
         <div className="dashboard-page">
+        <CrmLoading title="dashboard" compact />
         <div className="dashboard-head">
             <div className="db-skeleton db-skeleton-title" />
             <div className="db-skeleton db-skeleton-subtitle" />
@@ -145,6 +148,12 @@ export default function Dashboard() {
             <div className="db-skeleton db-skeleton-pill" />
             <div className="db-skeleton db-skeleton-pill" />
             <div className="db-skeleton db-skeleton-pill" />
+            </div>
+
+            <div className="db-card db-stat-card db-average-job-card">
+            <div className="db-skeleton db-skeleton-label" />
+            <div className="db-skeleton db-skeleton-value" />
+            <div className="db-skeleton db-skeleton-text" />
             </div>
 
             <div className="db-card db-chart-card">
@@ -194,6 +203,7 @@ export default function Dashboard() {
       </div>
 
       <div className="dashboard-grid">
+        <EstimateFollowUps />
         <h2 className="db-section-heading db-pipeline-heading">Sales pipeline</h2>
         <h2 className="db-section-heading db-operations-heading">Appointments and approvals</h2>
         <h2 className="db-section-heading db-revenue-heading">Revenue</h2>
@@ -214,12 +224,21 @@ export default function Dashboard() {
                 <strong>{stats?.approvedQuotesYTD || 0}</strong>
                 </div>
 
-                <div className="db-revenue-metric">
-                <span>Average Approved Quote</span>
-                <strong>{fmtMoney(stats?.avgApprovedQuote)}</strong>
-                </div>
             </div>
         </div>
+
+        <section className="db-card db-stat-card db-average-job-card" aria-labelledby="average-job-size-title">
+          <h3 className="db-card-label" id="average-job-size-title">Average Job Size (YTD)</h3>
+          <div className="db-card-value">
+            {stats?.approvedQuotesYTD > 0 ? fmtMoney(stats?.avgApprovedQuote) : "—"}
+          </div>
+          <div className="db-card-subtle">
+            {stats?.approvedQuotesYTD > 0
+              ? `Based on ${stats.approvedQuotesYTD} approved ${stats.approvedQuotesYTD === 1 ? "quote" : "quotes"} in ${stats.year}`
+              : `No approved jobs in ${stats?.year} yet`}
+          </div>
+          <div className="db-card-subtle">Approved quote value ÷ approved quote count</div>
+        </section>
 
         <div className="db-card db-stat-card db-pipeline-card">
           <div className="db-card-label">Estimate Pipeline</div>

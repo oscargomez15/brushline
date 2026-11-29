@@ -14,6 +14,7 @@ export default function AreaCalculations({
       <h3>Calculations (sq ft)</h3>
 
       <div className="calculations-grid">
+        {area.paintTrim && <div className="calculations-card"><h3>Trim</h3><Stat label="LF" value={fmt(calc.trimLf)}/><Stat label="Price" value={fmtMoney(calc.trimCost)}/><Stat label="Gallons" value={calc.trimGallons}/></div>}
         {area.paintWalls && (
           <div className="calculations-card">
             <h3>Wall</h3>

@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import netlifyIdentity from "netlify-identity-widget";
@@ -56,5 +57,5 @@ export default function EditEstimateRoute() {
     run();
   }, [id, navigate]);
 
-  return <div>{err ? `Error: ${err}` : "Loading quote..."}</div>;
+  return err ? <p role="alert">{err}</p> : <CrmLoading title="estimate" />;
 }
