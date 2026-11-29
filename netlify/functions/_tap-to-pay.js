@@ -308,14 +308,14 @@ async function recordOnQuote(link, payment, { inPerson, amountCheck, siteID, tok
 
 /**
  * A refund (full or partial) of a payment made on a Tap to Pay link. Returns null when the payment isn't on one of our
- * links, else refund_deposit | refund_invoice | refund_noted | unchanged.
+ * links, else refund_deposit | refund_invoice | refund_noted | unchanged | retry (refund succeeded, not on the payment yet).
  * - Deposit tap that paid the deposit: un-marked like an online deposit (status "refunded", "Deposit refunded" alert);
  *   a partial refund keeps it and flags it for review.
  * - Invoice tap: the invoice is Oscar's to edit (manual payments), so the payment row stays and Oscar gets one alert,
  *   "Tap to Pay payment refunded — update the invoice", per payment and kind of refund.
  * - A payment that was only flagged (second tap, wrong amount…): its refund is the fix; noted on the link, no alert.
  */
-async function handleTapRefund(payment, { siteID, token, nowIso = new Date().toISOString() }) {
+async function handleTapRefund(payment, { siteID, token, refundStatus = null, nowIso = new Date().toISOString() }) {
   const paymentId = String(payment?.id || "");
   const planId = planIdOf(payment);
   if (!paymentId || !planId) return null;
@@ -325,7 +325,10 @@ async function handleTapRefund(payment, { siteID, token, nowIso = new Date().toI
   if (!link) return null;
 
   const outcome = paymentOutcome(payment);
-  if (outcome !== "refunded" && outcome !== "partially_refunded") return "unchanged";
+  if (outcome !== "refunded" && outcome !== "partially_refunded") {
+    // The refund says it succeeded but Whop doesn't show it on the payment yet: retry later (never lose it).
+    return refundStatus === "succeeded" ? "retry" : "unchanged";
+  }
   const refundedCents = moneyCents(payment.refunded_amount) ?? (outcome === "refunded" ? chargedUsdCents(payment) : null);
 
   // Note it on the link (once per payment and kind of refund).

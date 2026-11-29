@@ -125,7 +125,11 @@ exports.handler = async (event) => {
     }
     if (isRefund && payment?.metadata?.type !== DEPOSIT_TYPE) {
       // A refund of a Tap to Pay payment (recognised by the link's own plan): never silently ignored.
-      const tapResult = await handleTapRefund(payment, { siteID, token });
+      const tapResult = await handleTapRefund(payment, { siteID, token, refundStatus: String(data.status || "") || null });
+      if (tapResult === "retry") {
+        console.warn("whop-webhook: tap refund succeeded but the payment isn't refunded yet; asking Whop to retry", { paymentId: ref.id });
+        return json(503, { error: "Refund not visible on the payment yet; retry" });
+      }
       const result = tapResult === null ? "ignored" : `tap_${tapResult}`;
       if (deliveryId) await seen.setJSON(deliveryId, { type, paymentId: ref.id, result, at: new Date().toISOString() });
       return json(200, tapResult === null ? { ok: true, ignored: true } : { ok: true, result: tapResult });

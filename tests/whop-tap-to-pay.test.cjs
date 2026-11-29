@@ -1094,3 +1094,18 @@ test("race: sending the invoice while a tap lands keeps the tap; status follows 
   assert.ok(inv.sentAt);
   assert.equal(w.row("invoices_index", "inv1").paymentStatus, "partial");
 });
+
+test("tap refund says succeeded but Whop still reads the payment as paid: 503, not marked handled, recorded on retry", async () => {
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  const p = paymentFor(w, link);
+  assert.equal(parse(await deliver(w, "payment.succeeded", p)).result, "recorded");
+  const req = signed(whEvent("refund.created", refundOf(p)), { id: "msg_tap_early" });
+  const early = await w.fn("whop-webhook.js")(req);
+  assert.equal(early.statusCode, 503);
+  assert.equal(w.rowsOf("whop_webhook_events").has("msg_tap_early"), false, "delivery not marked handled");
+  assert.equal(w.notifications().filter((n) => /Tap to Pay payment refunded/.test(n.title)).length, 0);
+  refunded(w, p, { substatus: "refunded", refunded_amount: usd(10309) });
+  assert.equal(parse(await w.fn("whop-webhook.js")(req)).result, "refund_invoice");
+  assert.equal(w.notifications().filter((n) => /Tap to Pay payment refunded/.test(n.title)).length, 1);
+});
