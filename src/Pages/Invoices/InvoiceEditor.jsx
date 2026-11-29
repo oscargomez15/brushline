@@ -95,8 +95,9 @@ export default function InvoiceEditor() {
   const [dirty, setDirty] = useState(false);
   const [paidWhileOpen, setPaidWhileOpen] = useState(false);
   const refreshing = useRef(false);
-  const invoiceRef = useRef(invoice);
-  invoiceRef.current = invoice;
+  // The invoice as the server last returned it (load, reload, after a save or a recorded payment): what "paid while
+  // open" compares against, so the editor's own saves never look like a payment.
+  const baselineRef = useRef(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
@@ -191,7 +192,9 @@ try {
       try {
         setLoading(true);
         setErr("");
-        setInvoice(await fetchInvoice());
+        const loaded = await fetchInvoice();
+        baselineRef.current = loaded;
+        setInvoice(loaded);
         setDirty(false);
         setPaidWhileOpen(false);
       } catch (e) {
@@ -209,9 +212,12 @@ try {
     refreshing.current = true;
     try {
       const fresh = await fetchInvoice();
-      const decision = refreshDecision(invoiceRef.current, fresh, dirty);
+      const decision = refreshDecision(baselineRef.current, fresh, dirty);
       if (decision === "note") setPaidWhileOpen(true);
-      else if (decision === "replace") setInvoice(fresh);
+      else if (decision === "replace") {
+        baselineRef.current = fresh;
+        setInvoice(fresh);
+      }
     } catch {
       /* a background refresh never interrupts the editor */
     } finally {
@@ -222,7 +228,9 @@ try {
   const reloadInvoice = async () => {
     try {
       setErr("");
-      setInvoice(await fetchInvoice());
+      const fresh = await fetchInvoice();
+      baselineRef.current = fresh;
+      setInvoice(fresh);
       setDirty(false);
       setPaidWhileOpen(false);
     } catch (e) {
@@ -322,6 +330,8 @@ try {
         balanceDue: data.balanceDue,
         paymentStatus: data.paymentStatus,
       }));
+      // The payment Oscar just recorded is part of the baseline (not "paid while open").
+      baselineRef.current = { ...baselineRef.current, depositPaid: data.depositPaid, balanceDue: data.balanceDue, paymentStatus: data.paymentStatus };
       setPaymentOpen(false);
       if (data.emailSent) {
         showNotice(`Payment recorded and receipt emailed to ${data.emailSentTo}.`, { title: "Payment recorded", tone: "success" });
@@ -409,7 +419,7 @@ try {
 
       // Paid since this form loaded it (a tap, a payment in another tab)? Saving would write the older payments and
       // balance over it: stop and show the reload note instead.
-      if (id && paidSinceLoaded(invoiceRef.current, await fetchInvoice())) {
+      if (id && paidSinceLoaded(baselineRef.current, await fetchInvoice())) {
         setPaidWhileOpen(true);
         return;
       }
@@ -445,6 +455,12 @@ try {
 
       setInvoice((prev) => ({ ...prev, ...payload }));
       setDirty(false);
+      // New baseline: the invoice as the server now stores it, so the next save isn't mistaken for a payment.
+      try {
+        baselineRef.current = await fetchInvoice();
+      } catch {
+        baselineRef.current = { ...baselineRef.current, ...payload };
+      }
       showNotice("Your invoice changes have been saved.", { title: "Invoice saved", tone: "success" });
     } catch (e) {
       setErr(e.message || "Failed to save invoice");

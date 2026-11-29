@@ -1141,6 +1141,37 @@ test("editor save: blocked while the 'paid while open' note shows, and stopped w
   assert.match(src, /onClick=\{handleSave\} disabled=\{saving \|\| paidWhileOpen\}/, "Save is disabled while the note shows");
   const save = src.slice(src.indexOf("const handleSave = async"), src.indexOf("const payload = {", src.indexOf("const handleSave = async")));
   assert.match(save, /if \(paidWhileOpen\) return;/);
-  assert.match(save, /paidSinceLoaded\(invoiceRef\.current, await fetchInvoice\(\)\)/, "re-fetches right before saving");
+  assert.match(save, /paidSinceLoaded\(baselineRef\.current, await fetchInvoice\(\)\)/, "re-fetches right before saving");
   assert.match(save, /setPaidWhileOpen\(true\);\s*return;/);
+});
+
+test("editor: save twice in a row on an invoice with payments, the second save is allowed (no false 'paid while open')", async () => {
+  const { paidSinceLoaded, refreshDecision } = require("../src/utils/invoiceRefresh");
+  // An invoice with a tap and a check on it, as the editor loads it.
+  const w = world();
+  const { link } = await makeLink(w, { kind: "invoice", id: "inv1", amount: 100 });
+  await deliver(w, "payment.succeeded", paymentFor(w, link));
+  await w.fn("record-invoice-payment.js")(post({ invoiceId: "inv1", amount: 50, method: "check" }), auth);
+  const getInvoice = async () => parse(await w.fn("get-invoice.js")({ httpMethod: "GET", queryStringParameters: { id: "inv1" }, headers: {} }, auth));
+  let baseline = await getInvoice();
+  assert.equal(baseline.payments.length, 2);
+  // Save 1 (Oscar edits notes): the editor re-reads right before saving, then saves, then re-reads its baseline.
+  assert.equal(paidSinceLoaded(baseline, await getInvoice()), false, "first save allowed");
+  const form = { ...baseline, notes: "first edit" };
+  assert.equal((await w.fn("save-invoice.js")(post(form), auth)).statusCode, 200);
+  baseline = await getInvoice();
+  // Save 2 right after: allowed, although save-invoice rebuilt the invoice without its payment rows.
+  assert.equal(paidSinceLoaded(baseline, await getInvoice()), false, "second save allowed");
+  assert.equal((await w.fn("save-invoice.js")(post({ ...form, notes: "second edit" }), auth)).statusCode, 200);
+  assert.equal(refreshDecision(baseline, await getInvoice(), true), "keep", "no note on focus either");
+  // Even comparing against the editor's pre-save copy (payment rows present), only money counts.
+  assert.equal(paidSinceLoaded({ ...form, payments: [{ id: "a" }, { id: "b" }] }, await getInvoice()), false);
+  // Money that really changed (a tap landing) still stops the save.
+  const b = await makeLink(w, { kind: "invoice", id: "inv1", amount: 50 });
+  await deliver(w, "payment.succeeded", paymentFor(w, b.link));
+  assert.equal(paidSinceLoaded(baseline, await getInvoice()), true);
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../src/Pages/Invoices/InvoiceEditor.jsx"), "utf8");
+  const save = src.slice(src.indexOf("const handleSave = async"), src.indexOf("if (loading) {"));
+  const afterSave = save.slice(save.indexOf("setDirty(false);"));
+  assert.ok(afterSave.includes("baselineRef.current = await fetchInvoice();"), "baseline re-read from the server after a save");
 });

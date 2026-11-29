@@ -1,15 +1,14 @@
 // What the invoice editor does when it re-reads an open invoice (after Tap to Pay, or when the window comes back):
 // the stored invoice may have been paid meanwhile (the Whop webhook records taps on the server).
 
-// What says whether the stored invoice was paid since it was loaded.
+// What says whether money on the stored invoice changed since the editor's baseline: only the amounts received and
+// due and the payment status (not the payment rows: saving an invoice rebuilds it without them, which isn't a payment).
+const cents = (v) => Math.round((Number(v) || 0) * 100);
 function paymentSignature(inv) {
-  return JSON.stringify([
-    (Array.isArray(inv?.payments) ? inv.payments : []).map((p) => p?.id || p?.whopPaymentId || ""),
-    Number(inv?.balanceDue) || 0,
-    inv?.paymentStatus || "",
-  ]);
+  return JSON.stringify([cents(inv?.depositPaid), cents(inv?.balanceDue), inv?.paymentStatus || ""]);
 }
 
+// `current` is the editor's baseline: the invoice as the server last returned it (load, reload, after a save).
 // "keep" (nothing was paid), "replace" (show the stored invoice) or "note" (paid, but the form has unsaved edits:
 // say so instead of overwriting them).
 function refreshDecision(current, fresh, dirty) {
