@@ -17,6 +17,12 @@ function refreshDecision(current, fresh, dirty) {
   return dirty ? "note" : "replace";
 }
 
+// Right before a save: true when the stored invoice was paid since the form loaded it. Saving would write the form's
+// older payments/balance over the new payment, so the save stops and the reload note shows instead.
+function paidSinceLoaded(loaded, fresh) {
+  return Boolean(fresh) && paymentSignature(fresh) !== paymentSignature(loaded);
+}
+
 const PAID_WHILE_OPEN_NOTE = "This invoice was paid while open — reload to see it.";
 
-module.exports = { paymentSignature, refreshDecision, PAID_WHILE_OPEN_NOTE };
+module.exports = { paymentSignature, refreshDecision, paidSinceLoaded, PAID_WHILE_OPEN_NOTE };

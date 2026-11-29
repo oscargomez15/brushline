@@ -1126,3 +1126,17 @@ test("a stored Tap to Pay link is reused only in the same Whop environment and a
     w.rowsOf("whop_tap_links").set(`open/invoice/inv1/10000`, { linkId: a.link.id });
   }
 });
+
+test("editor save: blocked while the 'paid while open' note shows, and stopped when the invoice was paid since load", () => {
+  const { paidSinceLoaded } = require("../src/utils/invoiceRefresh");
+  const loaded = { balanceDue: 1000, paymentStatus: "unpaid", payments: [] };
+  assert.equal(paidSinceLoaded(loaded, { ...loaded, notes: "server" }), false, "nothing paid: save goes ahead");
+  assert.equal(paidSinceLoaded(loaded, { ...loaded, balanceDue: 900, paymentStatus: "partial", payments: [{ id: "whop_pay_1" }] }), true);
+  assert.equal(paidSinceLoaded(loaded, null), false);
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../src/Pages/Invoices/InvoiceEditor.jsx"), "utf8");
+  assert.match(src, /onClick=\{handleSave\} disabled=\{saving \|\| paidWhileOpen\}/, "Save is disabled while the note shows");
+  const save = src.slice(src.indexOf("const handleSave = async"), src.indexOf("const payload = {", src.indexOf("const handleSave = async")));
+  assert.match(save, /if \(paidWhileOpen\) return;/);
+  assert.match(save, /paidSinceLoaded\(invoiceRef\.current, await fetchInvoice\(\)\)/, "re-fetches right before saving");
+  assert.match(save, /setPaidWhileOpen\(true\);\s*return;/);
+});

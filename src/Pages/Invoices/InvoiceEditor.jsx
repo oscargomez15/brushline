@@ -8,7 +8,7 @@ import netlifyIdentity from "netlify-identity-widget";
 import { getQuoteNumber } from "../../utils/quoteNumber";
 import { getJobTypeLabel } from "../../utils/jobTypeLabel";
 import { downloadPdfBlob, fetchPdf } from "../../utils/pdfBrowser";
-import { refreshDecision, PAID_WHILE_OPEN_NOTE } from "../../utils/invoiceRefresh";
+import { refreshDecision, paidSinceLoaded, PAID_WHILE_OPEN_NOTE } from "../../utils/invoiceRefresh";
 
 const fmtMoney = (n) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n) || 0);
@@ -398,6 +398,7 @@ try {
   };
 
   const handleSave = async () => {
+    if (paidWhileOpen) return;
     try {
       setSaving(true);
       setErr("");
@@ -405,6 +406,13 @@ try {
       const user = netlifyIdentity.currentUser();
       const jwt = user ? await user.jwt() : null;
       if (!jwt) throw new Error("Please log in first.");
+
+      // Paid since this form loaded it (a tap, a payment in another tab)? Saving would write the older payments and
+      // balance over it: stop and show the reload note instead.
+      if (id && paidSinceLoaded(invoiceRef.current, await fetchInvoice())) {
+        setPaidWhileOpen(true);
+        return;
+      }
 
       const payload = {
         ...invoice,
@@ -1140,7 +1148,7 @@ const previewUrl = invoice?.id
             <button className="btn primary" onClick={handleSendInvoice} disabled={sending || !id}>
               {sending ? "Sending..." : "Send Invoice"}
             </button>
-            <button className="btn success" onClick={handleSave} disabled={saving}>
+            <button className="btn success" onClick={handleSave} disabled={saving || paidWhileOpen}>
               {saving ? "Saving..." : "Save Invoice"}
             </button>
           </div>
