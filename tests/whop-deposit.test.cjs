@@ -1005,3 +1005,21 @@ test("race: the customer's page view at the return from checkout never erases a 
   assert.equal(row.viewCount, 2);
   assert.equal((await f.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify({ id: "q1", t: "wrong" }) })).statusCode, 403);
 });
+
+test("race: creating the invoice never erases a deposit change the webhook writes meanwhile (quote back-link)", async () => {
+  const f = invoiceFixture({ grandTotal: 1000, depositRequired: 400 });
+  let raced = 0;
+  f.hooks.afterRead = async (store, key, rows, write) => {
+    if (store !== "quotes" || raced++) return;
+    // The webhook marks the deposit paid between the back-link's read and its write.
+    write(key, { ...rows.get(key), depositPaid: true, depositStatus: "paid", depositWhopPaymentId: "pay_late" });
+  };
+  const res = await f.handler(post({ quoteId: "q1" }), auth);
+  assert.equal(res.statusCode, 200);
+  assert.ok(raced >= 1);
+  const q = f.quoteNow();
+  assert.equal(q.linkedInvoiceId, parse(res).id, "back-link written");
+  assert.equal(q.depositPaid, true, "the webhook's paid deposit survives");
+  assert.equal(q.depositWhopPaymentId, "pay_late");
+  assert.equal(f.stores.get("quotes_index").get("q1").linkedInvoiceId, parse(res).id);
+});
