@@ -1,5 +1,6 @@
 const { getStore } = require("@netlify/blobs");
 const { getQuoteNumber } = require("./_quote-number");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 
 function safeStr(v) {
   return (v || "").toString().trim();
@@ -239,24 +240,15 @@ exports.handler = async (event, context) => {
       paymentStatus: invoice.paymentStatus,
     });
 
-    const updatedQuote = {
-      ...quote,
-      linkedInvoiceId: invoiceId,
-      invoiceCreatedAt: now,
-      updatedAt: now,
-    };
-
-    await quotesStore.setJSON(quoteId, updatedQuote);
-
-    const existingQuoteIndex = await quotesIndexStore.get(quoteId, { type: "json" });
-    if (existingQuoteIndex) {
-      await quotesIndexStore.setJSON(quoteId, {
-        ...existingQuoteIndex,
-        linkedInvoiceId: invoiceId,
-        invoiceCreatedAt: now,
-        updatedAt: now,
-      });
-    }
+    // The back-link goes onto the latest stored quote with a conditional write (re-read on a conflict), so a deposit
+    // the Whop webhook marks paid (or refunds) meanwhile is never overwritten by this older copy. Same for the list row.
+    const backLink = { linkedInvoiceId: invoiceId, invoiceCreatedAt: now, updatedAt: now };
+    await updateWithEtag(strongStore("quotes", siteID, token), quoteId, (current) =>
+      current ? { value: { ...current, ...backLink } } : null
+    );
+    await updateWithEtag(strongStore("quotes_index", siteID, token), quoteId, (row) =>
+      row ? { value: { ...row, ...backLink } } : null
+    );
 
     return json(200, {
       ok: true,

@@ -8,10 +8,11 @@ function fixture(filename, parent = {}) {
   const stores = new Map();
   const sent = [];
   const base = { createdAt: new Date().toISOString(), id: "original", quoteNumber: "Q-100", status: "approved", grandTotal: 1000, email: "customer@example.com", customer: { email: "customer@example.com" }, viewToken: "secret", ...parent };
-  function getStore(name) {
+  function getStore(nameOrOpts) {
+    const name = typeof nameOrOpts === "string" ? nameOrOpts : nameOrOpts.name;
     if (!stores.has(name)) stores.set(name, new Map());
     const rows = stores.get(name);
-    return { get: async (id) => rows.get(id), setJSON: async (id, value) => rows.set(id, value), set: async (id, value) => rows.set(id, value) };
+    return { get: async (id) => rows.get(id), setJSON: async (id, value) => rows.set(id, value), set: async (id, value) => { let v = value; if (typeof value === "string") { try { v = JSON.parse(value); } catch { /* raw text (PDF) */ } } rows.set(id, v); return { modified: true }; } };
   }
   getStore("quotes").setJSON(base.id, base);
   getStore("invoices").setJSON(base.id, base);
@@ -26,6 +27,10 @@ function fixture(filename, parent = {}) {
     "./resend-quote-email": { handler: async () => ({ statusCode: 200 }) },
     resend: { Resend: class { constructor() { this.emails = { send: async (payload) => { sent.push(payload); return parent.emailFailure ? { error: { message: "Rejected" } } : { data: { id: "sent" } }; } }; } } },
   };
+  // The shared conditional-write helper runs for real over the mock store (no etags here: plain writes).
+  const blobUpdate = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../netlify/functions/_blob-update.js"), "utf8"), { module: blobUpdate, require: (id) => mocks[id] || require(id) });
+  mocks["./_blob-update"] = blobUpdate.exports;
   const activityModule = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../netlify/functions/_customer-activity.js"), "utf8"), { module: activityModule, require: (id) => mocks[id] || require(id), process: { env: {} }, console });
   mocks["./_customer-activity"] = activityModule.exports;
