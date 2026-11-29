@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import ListPagination, { useListPagination } from "../../Components/ListPagination";
 import React, { useEffect, useRef, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
@@ -40,7 +41,7 @@ export default function CustomerActivity({ customer, onBack }) {
       <option value="all">All activity</option><option value="email">Emails</option><option value="customer">Customer changes</option><option value="follow_up">Follow-up changes</option>
     </select>
     <button className="customers-secondary-btn" disabled={loading} onClick={() => setReload(n => n + 1)}>Refresh</button>
-    {loading ? <p role="status">Loading activity…</p> : error ? <p role="alert" className="customers-error">{error}</p> : <>
+    {loading ? <CrmLoading title="activity" compact /> : error ? <p role="alert" className="customers-error">{error}</p> : <>
       {!visible.length && <p>No recorded activity{filter === "all" ? "" : " in this category"} yet.</p>}
       <ol style={{ listStyle: "none", padding: 0 }}>
         {pagination.pageItems.map(item => <li key={item.id} className="customers-card" style={{ padding: 20, marginTop: 16, overflowWrap: "anywhere" }}>

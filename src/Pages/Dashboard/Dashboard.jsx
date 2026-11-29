@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import React, { useEffect, useMemo, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
 import { Link } from "react-router-dom";
@@ -115,6 +116,7 @@ export default function Dashboard() {
     if (loading) {
     return (
         <div className="dashboard-page">
+        <CrmLoading title="dashboard" compact />
         <div className="dashboard-head">
             <div className="db-skeleton db-skeleton-title" />
             <div className="db-skeleton db-skeleton-subtitle" />

@@ -1,3 +1,4 @@
+const { normalizeInstallPackages } = require("./_install-packages");
 const { trackEmail } = require("./_customer-activity");
 const { getStore } = require("@netlify/blobs");
 const { DEFAULT_TERMS_TEXT, DEFAULT_TERMS_VERSION } = require("./_terms");
@@ -245,6 +246,7 @@ exports.handler = async (event, context) => {
       return json(400, { error: "Invalid JSON" });
     }
 
+    try { normalizeInstallPackages(payload); } catch(error) { return json(400, {error:error.message}); }
     // ✅ Validate
     const { jobType, grandTotal, customer } = payload;
 
@@ -262,7 +264,7 @@ exports.handler = async (event, context) => {
       });
     }
 
-    if (!jobType || !["interior", "exterior", "handyman", "drywall"].includes(jobType)) {
+    if (!jobType || !["interior", "exterior", "handyman", "drywall", "general_install"].includes(jobType)) {
       return json(400, { error: "Unsupported estimate job type" });
     }
 

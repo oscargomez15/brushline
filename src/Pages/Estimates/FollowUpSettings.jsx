@@ -1,3 +1,4 @@
+import CrmLoading from '../../Components/CrmLoading';
 import CrmModal from "../../Components/CrmModal";
 import React, { useEffect, useRef, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
@@ -55,7 +56,7 @@ export default function FollowUpSettings({ quote, onClose, onSaved }) {
         <p>{quote.clientName || "Customer"}</p>
         <p>Email follow-ups are inactive. Verbal approval does not replace the customer's website signature.</p>
         {error && <p role="alert" style={{ color: "crimson" }}>{error}</p>}
-        {loading ? <p>{error ? "Close and reopen to retry loading." : "Loading settings…"}</p> : <>
+        {loading ? error ? <p>Close and reopen to retry loading.</p> : <CrmLoading title="settings" compact /> : <>
           <label htmlFor="follow-up-state">Follow-up status</label>
           <select id="follow-up-state" value={state} disabled={busy} onChange={e => setState(e.target.value)} style={{ display: "block", width: "100%", padding: 12, margin: "8px 0 16px" }}>
             <option value="review">Needs review before any follow-up</option>

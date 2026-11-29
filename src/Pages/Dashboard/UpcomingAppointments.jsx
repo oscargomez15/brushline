@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import netlifyIdentity from "netlify-identity-widget";
@@ -64,7 +65,7 @@ export default function UpcomingAppointments() {
   };
   return <section className="db-card db-appointments-card">
     <div className="db-card-head"><div><div className="db-card-title"><CalendarDays size={20} /> Upcoming appointments</div><div className="db-card-subtle">Next 30 days · Eastern time · Estimates and jobs</div></div><button disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh</button></div>
-    {loading ? <p role="status">Loading appointments…</p> : error ? <p role="alert">{error}</p> : !data?.connected ? <p>Connect Google Calendar to see appointments. <Link to="/crm/settings">Calendar settings →</Link></p> : <>
+    {loading ? <CrmLoading title="appointments" compact /> : error ? <p role="alert">{error}</p> : !data?.connected ? <p>Connect Google Calendar to see appointments. <Link to="/crm/settings">Calendar settings →</Link></p> : <>
       <div className="db-availability-legend"><span className="available">Available</span><span className="partial">Half day or more busy</span><span className="full">No availability</span><span className="closed">Closed</span></div>
       <p className="db-availability-note">Workload during 9 AM–5 PM Eastern, including travel buffers. Online estimates require 24 hours’ notice.</p>
       <div ref={preview} className="db-calendar-preview" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHovered(null); }} onMouseLeave={() => setHovered(null)} onKeyDown={event => { if (event.key === "Escape") setHovered(null); }}>

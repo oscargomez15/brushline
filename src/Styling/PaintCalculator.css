@@ -2113,3 +2113,5 @@
     width: 100%;
   }
 }
+
+.estimate-type-screen .job-type-opt{min-height:88px;padding:18px;align-items:center}

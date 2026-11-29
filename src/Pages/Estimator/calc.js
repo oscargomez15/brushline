@@ -32,8 +32,8 @@ export function computeAreaCalc(area, pricing) {
   const doorsOn = !!area.paintDoors;
   const baseboardOn = !!area.paintBaseboard;
 
-  const L = (wallsOn || ceilingOn || baseboardOn) ? parse(area.length) : 0;
-  const W = (wallsOn || ceilingOn || baseboardOn) ? parse(area.width) : 0;
+  const L = (wallsOn || ceilingOn || baseboardOn || area.paintTrim) ? parse(area.length) : 0;
+  const W = (wallsOn || ceilingOn || baseboardOn || area.paintTrim) ? parse(area.width) : 0;
   const H = wallsOn ? parse(area.height) : 0;
 
   const doorCount = doorsOn ? parseIntSafe(area.doorCount) : 0;
@@ -77,8 +77,8 @@ export function computeAreaCalc(area, pricing) {
   const baseboardSqft = baseboardOn ? baseboardLf * baseboardHeightFt : 0;
   const baseboardCost = baseboardOn ? baseboardLf * pricing.baseboardRate : 0;
 
-  const trimLf = area.paintTrim ? parse(area.trimLf) : 0;
-  const trimSqft = trimLf * parse(area.trimWidthIn ?? 3.5) / 12;
+  const trimLf = area.paintTrim ? (area.trimMeasurement === 'perimeter' ? 2 * (L + W) : parse(area.trimLf)) : 0;
+  const trimSqft = trimLf * parse((area.trimMeasurement === "perimeter" ? (pricing.trimWidthIn ?? area.trimWidthIn ?? 3.5) : (area.trimWidthIn ?? pricing.trimWidthIn ?? 3.5))) / 12;
   const trimCost = trimLf * (pricing.trimRate || 0);
   const trimGallons = area.paintTrim ? Math.ceil(trimSqft / standardCoverageSqftPerGallon) : 0;
 

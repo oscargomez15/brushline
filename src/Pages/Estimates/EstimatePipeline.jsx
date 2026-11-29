@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import netlifyIdentity from 'netlify-identity-widget';
@@ -80,7 +81,7 @@ export default function EstimatePipeline({ production = false }) {
     <p className="ep-note">{production ? 'Approved jobs appear automatically. Schedule a crew, track progress, and record payments on linked invoices. Paid-in-full jobs move automatically to Closed / Paid when the board loads or refreshes.' : <>One card per original estimate; change orders remain with the job. Moving stages updates internal tracking only. Customer approval controls Approved / Won; moving cards does not send emails.</>}</p>
     <div className="ep-toolbar"><input type="search" aria-label="Search pipeline" placeholder="Search customer, estimate, or address" value={search} onChange={e => setSearch(e.target.value)} /><button type="button" onClick={refresh} disabled={busy || loading}>Refresh</button><span>{filtered.length} jobs · {money(filtered.reduce((sum, job) => sum + job.grandTotal, 0))}</span></div>
     {error && <p role="alert" className="ep-error">{error}</p>}{message && <p role="status">{message}</p>}
-    {loading ? <p role="status">Loading pipeline…</p> : <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={({ active }) => setActive(jobs.find(job => job.id === active.id))} onDragCancel={() => setActive(null)} onDragEnd={({ active, over }) => { setActive(null); if (over) move(jobs.find(job => job.id === active.id), over.id); }}>
+    {loading ? <CrmLoading title="pipeline" /> : <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={({ active }) => setActive(jobs.find(job => job.id === active.id))} onDragCancel={() => setActive(null)} onDragEnd={({ active, over }) => { setActive(null); if (over) move(jobs.find(job => job.id === active.id), over.id); }}>
       <div className="ep-board">{stages.map(stage => <Column key={stage.id} {...{ stage, search, busy, production }} jobs={filtered.filter(job => job.stage === stage.id)} onMove={move} onEdit={edit} />)}</div>
       <DragOverlay>{active ? <div className="ep-card ep-overlay" style={{ '--stage-color': stages.find(stage => stage.id === active.stage)?.color }}><h3>{active.clientName}</h3><strong>{money(active.grandTotal)}</strong></div> : null}</DragOverlay>
     </DndContext>}

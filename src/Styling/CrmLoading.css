@@ -1,0 +1,15 @@
+.crm-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;min-height:230px;padding:28px;color:#334155;font-size:14px;font-weight:650;box-sizing:border-box}
+.crm-loading-compact{min-height:90px;padding:14px;gap:8px}
+.crm-loading-art{position:relative;width:120px;height:58px;overflow:hidden}
+.crm-loading-swipe{position:absolute;left:12px;top:12px;width:94px;height:22px;background:linear-gradient(90deg,#dbeafe,#60a5fa);border-radius:6px;transform-origin:left;animation:crm-paint 2s ease-in-out infinite}
+.crm-loading-roller{position:absolute;left:10px;top:8px;width:28px;height:28px;border-radius:7px;background:#2563eb;box-shadow:0 3px 8px #2563eb33;animation:crm-roll 2s ease-in-out infinite}
+.crm-loading-roller:after{content:'';position:absolute;width:5px;height:17px;background:#eab308;top:25px;left:12px;border-radius:3px}
+.crm-loading-art i{position:absolute;bottom:0;width:23px;height:4px;border-radius:4px;background:#dbeafe;left:22px;animation:crm-dot 1.4s ease-in-out infinite}
+.crm-loading-art i:nth-of-type(2){left:50px;animation-delay:.2s}.crm-loading-art i:nth-of-type(3){left:78px;animation-delay:.4s}
+.crm-loading-dots b{animation:crm-dot 1.4s ease-in-out infinite}.crm-loading-dots b:nth-child(2){animation-delay:.2s}.crm-loading-dots b:nth-child(3){animation-delay:.4s}
+@keyframes crm-roll{0%,100%{transform:translateX(0) rotate(-8deg)}50%{transform:translateX(70px) rotate(8deg)}}
+@keyframes crm-paint{0%,100%{transform:scaleX(.15)}50%{transform:scaleX(1)}}
+@keyframes crm-dot{0%,100%{opacity:.35}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.crm-loading *{animation:none!important}}
+.install-package-editor{padding:20px;margin:20px 0;border:1px solid #bfdbfe;border-radius:16px;background:#eff6ff}
+.install-package-editor>label{font-weight:750;display:flex;align-items:center;gap:10px}.install-package-editor p{color:#475569;line-height:1.5}.install-package-fields{display:grid;gap:12px}.install-package-fields label{display:grid;gap:7px}.install-package-fields input,.install-package-fields textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}

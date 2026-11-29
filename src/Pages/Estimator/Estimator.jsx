@@ -202,8 +202,8 @@ export const Estimator = () => {
     setJobType(type);
     localStorage.setItem("jobType", type);
 
-    setEstimateMethod(["handyman", "drywall"].includes(type) ? "quick" : "");
-    if (["handyman", "drywall"].includes(type)) {
+    setEstimateMethod(["handyman", "drywall", "general_install"].includes(type) ? "quick" : "");
+    if (["handyman", "drywall", "general_install"].includes(type)) {
       localStorage.setItem("estimateMethod", "quick");
       setStep("calculator");
       localStorage.setItem("estimateStep", "calculator");
@@ -266,7 +266,7 @@ export const Estimator = () => {
           <div className="estimate-type-heading">
             <span className="estimate-type-kicker">New estimate</span>
             <h1>What are we working on?</h1>
-            <p>Choose a service to open the right estimating workspace.</p>
+
           </div>
 
           <div className="jobtype-actions">
@@ -278,7 +278,6 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiHome aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Interior Painting</strong>
-                <small>Rooms, ceilings, trim, doors, and complete interiors.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
@@ -291,7 +290,6 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiSun aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Exterior Painting</strong>
-                <small>Walls, stucco, soffits, fascia, trim, and doors.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
@@ -304,7 +302,6 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiLayers aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Drywall Installation / Repair</strong>
-                <small>Installation, patches, finishing, and texture matching.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
@@ -317,10 +314,10 @@ export const Estimator = () => {
               <span className="job-type-icon"><FiTool aria-hidden="true" /></span>
               <span className="job-type-copy">
                 <strong>Multiple Services</strong>
-                <small>Combine repairs, installations, and custom work in one estimate.</small>
               </span>
               <FiArrowRight className="job-type-arrow" aria-hidden="true" />
             </button>
+            <button type="button" className="job-type-opt job-type-handyman" onClick={() => chooseJobType("general_install")}><span className="job-type-icon"><FiTool aria-hidden="true" /></span><span className="job-type-copy"><strong>General Install</strong></span><FiArrowRight className="job-type-arrow" aria-hidden="true" /></button>
           </div>
 
           <button
@@ -539,16 +536,19 @@ export const Estimator = () => {
             />
           ) : (
             <HandymanEstimator
-              key={editingQuoteData?.id ? `edit-${editingQuoteData.id}` : "new-handyman"}
+              key={editingQuoteData?.id ? `edit-${editingQuoteData.id}` : `new-${jobType}`}
+              quoteJobType={jobType}
+              heading={jobType === "general_install" ? "General Install Estimate" : "Multiple Services Estimate"}
+              itemExample={jobType === "general_install" ? "Fixture or hardware installation" : "Interior Painting"}
               customer={customer}
               initialQuote={
-                editingQuoteData?.jobType === "handyman"
+                editingQuoteData?.jobType === jobType
                   ? editingQuoteData
-                  : draftData?.jobType === "handyman"
+                  : draftData?.jobType === jobType
                     ? draftData.calculatorData
                     : null
               }
-              mode={isEditing && editingQuoteData?.jobType === "handyman" ? "edit" : "create"}
+              mode={isEditing && editingQuoteData?.jobType === jobType ? "edit" : "create"}
               onDraftChange={handleDraftChange}
               internalNotes={internalNotes}
             />

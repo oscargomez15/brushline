@@ -15,7 +15,7 @@ import { computeAreaCalc, computeJobTotals, EMPTY_CALC } from "../calc";
 import { fmt, fmtMoney, fmtDollar, fmtHours } from "../format";
 
 import EmptyState from "./EmptyState";
-import SummarySticky from "./SummarySticky";
+import InternalProductionSummary from "./InternalProductionSummary";
 
 import {
   DndContext,
@@ -69,7 +69,7 @@ export const InteriorEstimator = ({
     const [ratesLoading,setRatesLoading] = useState(true);
     const [ratesError,setRatesError] = useState('');
     const [areaDraft,setAreaDraft] = useState(null);
-    useEffect(()=>{let live=true;requestRates().then(data=>{if(live)setRateDefaults(data.rates);}).catch(e=>{if(live)setRatesError(e.message);}).finally(()=>{if(live)setRatesLoading(false);});return()=>{live=false;};},[]);
+    useEffect(()=>{let live=true;requestRates().then(data=>{if(live){setRateDefaults(data.rates);if(!ratesInitialized.current){ratesInitialized.current=true;setWallPricePerSqft(data.rates.wallPricePerSqft);setCeilingPricePerSqft(data.rates.ceilingPricePerSqft);setDoorPrice(data.rates.doorPrice);setBaseboardPricePerLf(data.rates.baseboardPricePerLf);setTrimPricePerLf(data.rates.trimPricePerLf);setTrimWidthIn(data.rates.trimWidthIn ?? DEFAULT_RATES.trimWidthIn);}}}).catch(e=>{if(live)setRatesError(e.message);}).finally(()=>{if(live)setRatesLoading(false);});return()=>{live=false;};},[]);
     const restoredPricing = initialPricing || draftEstimator.pricing || null;
     const hasSavedPricing = useRef(Boolean(restoredPricing)).current;
     const restoredPaintGrade = initialPaintGrade || draftEstimator.paintGrade || null;
@@ -88,6 +88,7 @@ export const InteriorEstimator = ({
     );
 
     const [trimPricePerLf,setTrimPricePerLf] = useState(restoredPricing?.trimPricePerLf ?? DEFAULT_RATES.trimPricePerLf);
+    const [trimWidthIn,setTrimWidthIn] = useState(restoredPricing?.trimWidthIn ?? DEFAULT_RATES.trimWidthIn);
     const [paintGrade, setPaintGrade] = useState(
       restoredPaintGrade || "promar200"
     );
@@ -100,15 +101,7 @@ export const InteriorEstimator = ({
 
   // Hydrate once per estimator mount; parent draft echoes must not reset in-progress edits.
   const ratesInitialized = useRef(Boolean(restoredPricing));
-  useEffect(() => {
-    if (ratesLoading || ratesError || ratesInitialized.current) return;
-    ratesInitialized.current = true;
-    setWallPricePerSqft(rateDefaults.wallPricePerSqft);
-    setCeilingPricePerSqft(rateDefaults.ceilingPricePerSqft);
-    setDoorPrice(rateDefaults.doorPrice);
-    setBaseboardPricePerLf(rateDefaults.baseboardPricePerLf);
-    setTrimPricePerLf(rateDefaults.trimPricePerLf);
-  }, [rateDefaults, ratesLoading, ratesError]);
+
 
   useEffect(() => {
     if (!onDraftChange || ratesLoading || (ratesError && !hasSavedPricing)) return;
@@ -125,6 +118,7 @@ export const InteriorEstimator = ({
             doorPrice,
             baseboardPricePerLf,
           trimPricePerLf,
+          trimWidthIn,
             isColorChange,
             materialsMarkupPct,
             wallSheen,
@@ -134,13 +128,13 @@ export const InteriorEstimator = ({
     }, 250);
     return () => clearTimeout(timeout);
   }, [
-    areas, trimPricePerLf, baseboardPricePerLf, ceilingPricePerSqft, customer, doorPrice,
+    areas, trimWidthIn, trimPricePerLf, baseboardPricePerLf, ceilingPricePerSqft, customer, doorPrice,
     isColorChange, materialsMarkupPct, onDraftChange, paintGrade,
     wallPricePerSqft, wallSheen, ratesLoading, ratesError, hasSavedPricing,
   ]);
 
       // Summary collapse
-      const [showSummary, setShowSummary] = useState(false);
+
 
       // Simple id helper (CRA-safe)
       const uid = () => `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -151,7 +145,8 @@ export const InteriorEstimator = ({
         clientLabel: "",
         paintTrim: false,
         trimLf: "0",
-        trimWidthIn: "3.5",
+        trimWidthIn,
+        trimMeasurement: "perimeter",
         length: "",
         width: "",
         height: "",
@@ -182,10 +177,7 @@ export const InteriorEstimator = ({
       const removeArea = (id) => setAreas((prev) => prev.filter((a) => a.id !== id));
       const updateArea = (id, key, value) =>
         setAreas((prev) => prev.map((a) => (a.id === id ? { ...a, [key]: value } : a)));
-      const toggleArea = (id) =>
-        setAreas((prev) =>
-          prev.map((a) => (a.id === id ? { ...a, collapsed: !a.collapsed } : a))
-        );
+
     
       // Pricing object passed into calc engine
       const pricing = useMemo(
@@ -195,6 +187,7 @@ export const InteriorEstimator = ({
           doorRate: parseFloat(doorPrice) || 0,
           baseboardRate: parseFloat(baseboardPricePerLf) || 0,
           trimRate: parseFloat(trimPricePerLf) || 0,
+          trimWidthIn: Number(trimWidthIn),
           paintCoverageSqftPerGallon: isColorChange ? 175 : 350,
           isColorChange,
         }),
@@ -204,6 +197,7 @@ export const InteriorEstimator = ({
           doorPrice,
           baseboardPricePerLf,
           trimPricePerLf,
+          trimWidthIn,
           isColorChange,
         ]
       );
@@ -227,7 +221,7 @@ export const InteriorEstimator = ({
       }, [paintGrade]);
     
       // Job totals
-        const { grandTotal, totalJobHours, totalJobGallons, totalPaintMaterialCost } = useMemo(
+        const { grandTotal, totalJobGallons, totalPaintMaterialCost } = useMemo(
         () => computeJobTotals(perArea, paintPricePerGallon),
         [perArea, paintPricePerGallon]
         );
@@ -383,6 +377,7 @@ function detectPackageKey(areas) {
           doorPrice,
           baseboardPricePerLf,
           trimPricePerLf,
+          trimWidthIn,
           isColorChange,
           materialsMarkupPct,
           wallSheen,
@@ -442,7 +437,7 @@ function detectPackageKey(areas) {
   return (
     <div>
     <h1>Interior Estimator</h1>
-    {areaDraft && <AreaWizard initialArea={areaDraft} onClose={()=>setAreaDraft(null)} onSave={area=>{setAreas(previous=>[...previous,area]);setAreaDraft(null);}} />}
+    {areaDraft && <AreaWizard initialArea={areaDraft} editing={areas.some(a=>a.id===areaDraft.id)} trimWidthIn={trimWidthIn} onClose={()=>setAreaDraft(null)} onSave={area=>{setAreas(previous=>previous.some(a=>a.id===area.id)?previous.map(a=>a.id===area.id?area:a):[...previous,area]);setAreaDraft(null);}} />}
                 <p>This tool is to be used exclusively by Authorized Employees.</p>
     
                 <div className="price-inputs">
@@ -527,7 +522,7 @@ function detectPackageKey(areas) {
                     id={area.id}               // 👈 REQUIRED
                     area={area}
                     calc={calc}
-                    onToggle={() => toggleArea(area.id)}
+                    onEdit={() => setAreaDraft({...area,addons:(area.addons||[]).map(a=>({...a}))})}
                     onRemove={() => removeArea(area.id)}
                     onUpdate={(key, value) => updateArea(area.id, key, value)}
                     forceDoorInputs={upgradesNeedDoors}
@@ -547,18 +542,7 @@ function detectPackageKey(areas) {
                 + Add Area
                 </button>
     
-              <SummarySticky
-                showSummary={showSummary}
-                setShowSummary={setShowSummary}
-                grandTotal={finalGrandTotal}
-                totalJobHours={totalJobHours}
-                totalJobGallons={totalJobGallons}
-                paintGrade={paintGrade}
-                totalPaintMaterialCost={totalPaintMaterialCost}
-                totalMaterialsWithMarkup={totalMaterialsWithMarkup}
-                fmtMoney={fmtMoney}
-                fmtHours={fmtHours}
-              />
+              <InternalProductionSummary calcs={perArea} rates={{...DEFAULT_RATES,...rateDefaults}} paintCost={totalPaintMaterialCost} materialsCharge={totalMaterialsWithMarkup} loading={ratesLoading} error={ratesError} />
             </form>
             <button type="button" className="generate-btn add" disabled={ratesLoading || Boolean(ratesError && !hasSavedPricing)} onClick={handleGenerateQuote}>
             Generate Client Quote

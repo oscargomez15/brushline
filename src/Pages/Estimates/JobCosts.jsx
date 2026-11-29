@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import netlifyIdentity from 'netlify-identity-widget';
@@ -73,7 +74,7 @@ export function JobCosts({ quoteId }) {
     if (dirty && !await confirmAction('Discard your unsaved costs and load the latest saved plan?', { title: 'Reload job costs?', confirmLabel: 'Reload saved plan' })) return;
     setRefresh(value => value + 1);
   }
-  if (loading) return <p role="status">Loading job costs…</p>;
+  if (loading) return <CrmLoading title="job costs" compact />;
   if (!data) return <div><p role="alert">{error}</p><button type="button" onClick={reload}>Try again</button></div>;
   let validPlan;
   try { validPlan = normalizeCostPlan(plan); } catch { validPlan = { ...plan, reviewed: false }; }

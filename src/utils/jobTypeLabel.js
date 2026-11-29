@@ -3,6 +3,7 @@ const JOB_TYPE_LABELS = {
   exterior: "Exterior Painting",
   drywall: "Drywall Installation / Repair",
   handyman: "Multiple Services",
+  general_install: "General Install",
 };
 
 export function getJobTypeLabel(value, fallback = "Service") {

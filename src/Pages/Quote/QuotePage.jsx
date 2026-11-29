@@ -140,6 +140,7 @@ export default function QuotePage() {
   const [typedName, setTypedName] = useState("");
   const sigRef = useRef(null);
   const [approving, setApproving] = useState(false);
+  const [selectingPackage, setSelectingPackage] = useState(false);
   const [togglingLineIndex, setTogglingLineIndex] = useState(null);
   const [startingDeposit, setStartingDeposit] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -366,10 +367,13 @@ const signatureUrl =
   };
     
   const handleSelectPackage = async (packageKey) => {
+    if (selectingPackage) return;
+    setSelectingPackage(true);
     try {
+      const jwt = !t ? await netlifyIdentity.currentUser()?.jwt() : null;
       const res = await fetch("/.netlify/functions/apply-package", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(jwt ? {Authorization: `Bearer ${jwt}`} : {}) },
         body: JSON.stringify({ id, t: t || "", packageKey }),
       });
 
@@ -378,6 +382,8 @@ const signatureUrl =
       setQuote(data.quote);
     } catch (e) {
       showNotice(e.message);
+    } finally {
+      setSelectingPackage(false);
     }
   };
 
@@ -528,7 +534,9 @@ const signatureUrl =
 const jobLabel =
   quote.jobType === "exterior"
     ? "Exterior Painting"
-    : quote.jobType === "handyman"
+    : quote.jobType === "general_install"
+      ? "General Install"
+      : quote.jobType === "handyman"
       ? "Multiple Services"
       : quote.jobType === "drywall"
         ? "Drywall Installation / Repair"
@@ -898,7 +906,7 @@ const stripeTotal =
                           {fmtMoney(item.price)}
                         </span>
 
-                        <button
+                        {(quote.jobType !== "general_install" || !pkgs.length) && <button
                           type="button"
                           className={`quote-toggle-line-btn ${isExcluded ? "restore" : ""}`}
                           onClick={() => handleToggleLineItem(i)}
@@ -909,7 +917,7 @@ const stripeTotal =
                             : isExcluded
                               ? "Restore"
                               : "Exclude"}
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   );
@@ -1208,7 +1216,7 @@ const stripeTotal =
               </div>
             </section>
           )}
-          {!quote.lineItems?.length ? (
+          {(!quote.lineItems?.length || (quote.jobType === "general_install" && showPkgs.length > 0)) ? (
           <div className="pkg-section">
             <div className="pkg-head">
               <div className="pkg-title">Select Your Package</div>
@@ -1233,21 +1241,22 @@ const stripeTotal =
                   );
 
                 // Normalize into 3 package names you want
-                const name =
+                const name = quote.jobType === "general_install" ? p.label :
                   p.key === "walls_only"
                     ? "Walls Only"
                     : p.key === "walls_ceilings"
                       ? "Walls and Ceiling"
                       : "Walls, Ceiling, Baseboard and Doors";
 
-                const features = FEATURES_BY_KEY[p.key] ?? [];
+                const features = quote.jobType === "general_install" ? (p.lineItems || []).map(item => ({label: `${item.title}: ${item.description}`, included:true})) : FEATURES_BY_KEY[p.key] ?? [];
 
                 return (
                     <button
                       key={p.key}
                       type="button"
                       className={`pkg-card ${isSelected ? "is-selected" : ""} ${isRecommended ? "is-recommended" : ""}`}
-                      disabled={isApproved}
+                      disabled={isApproved || selectingPackage}
+                      aria-pressed={isSelected}
                       onClick={() => {
                         if (isApproved) return;
                         handleSelectPackage(p.key);
@@ -1306,7 +1315,7 @@ const stripeTotal =
                     type="button"
                     className="pkg-approve"
                     onClick={() => { if (quoteExpiration(quote).canApprove) setSigOpen(true); else setExpirationClock(Date.now()); }}
-                    disabled={approving || !expiration.canApprove}
+                    disabled={approving || selectingPackage || !expiration.canApprove}
                   >
                     {isApproved ? "Approved" : expiration.expired ? "Expired" : "Approve"}
                   </button>

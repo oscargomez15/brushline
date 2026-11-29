@@ -38,3 +38,5 @@ test('unsaved estimates explain that the quote must be saved before costs can be
   expect(screen.getByRole('tab', { name: 'Job Costs' }).disabled).toBe(true);
   expect(screen.getByText('Save your estimate first, then open Job Costs from the estimates list.')).toBeTruthy();
 });
+
+test('General Install opens its calculator directly from compact service cards',()=>{localStorage.setItem('estimateStep','jobType');render(<MemoryRouter><Estimator/></MemoryRouter>);expect(screen.queryByText('Rooms, ceilings, trim, doors, and complete interiors.')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'General Install'}));expect(localStorage.getItem('jobType')).toBe('general_install');expect(localStorage.getItem('estimateStep')).toBe('calculator');expect(localStorage.getItem('estimateMethod')).toBe('quick');});

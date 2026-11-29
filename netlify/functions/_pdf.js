@@ -99,7 +99,9 @@ function buildQuotePdfBuffer(quote) {
       const serviceLabel =
         quote.jobType === "exterior"
           ? "Exterior Painting"
-          : quote.jobType === "handyman"
+          : quote.jobType === "general_install"
+      ? "General Install"
+      : quote.jobType === "handyman"
             ? "Multiple Services"
             : quote.jobType === "drywall"
               ? "Drywall Installation / Repair"

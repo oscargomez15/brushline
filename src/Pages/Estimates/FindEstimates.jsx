@@ -1,3 +1,4 @@
+import CrmLoading from "../../Components/CrmLoading";
 import ListPagination, { useListPagination } from "../../Components/ListPagination";
 import CrmModal from "../../Components/CrmModal";
 import { showNotice, confirmAction } from "../../Components/CrmDialog";
@@ -283,6 +284,7 @@ const handleRegeneratePdf = async (quoteId) => {
     interior: "Interior",
     exterior: "Exterior",
     handyman: "Multiple Services",
+  general_install: "General Install",
     drywall: "Drywall",
   };
 
@@ -641,7 +643,7 @@ const handleRegeneratePdf = async (quoteId) => {
           </div>
 
           {historyLoading ? (
-            <div className="modal-body">Loading…</div>
+            <CrmLoading title="history" compact />
           ) : historyErr ? (
             <div className="modal-body error">{historyErr}</div>
           ) : (
