@@ -27,7 +27,7 @@ function jobPayment(documents, invoices) {
  const fullyPaid=!unbilled&&!unknown&&balance===0&&linked.length>0;
  return {paid:paid/100,balance:balance/100,unbilled,unknown,fullyPaid,invoices:linked,label:unknown?'Payment needs review':fullyPaid?'Paid in Full':paid>0?(extraPayment?'Partially Paid':'Deposit Paid'):'Unpaid'};
 }
-function jobStage(plan,payment) { const stage=JOB_STAGES.some(s=>s.id===plan?.stage)?plan.stage:'ready'; return stage==='closed'&&!payment.fullyPaid?'completed':stage; }
+function jobStage(plan,payment) { if(payment.fullyPaid) return 'closed'; const stage=JOB_STAGES.some(s=>s.id===plan?.stage)?plan.stage:'ready'; return stage==='closed'&&!payment.fullyPaid?'completed':stage; }
 function validateJob(input,previous={},payment,now=new Date().toISOString()) {
  if(!JOB_STAGES.some(s=>s.id===input?.stage)) throw Error('Choose a valid job stage.');
  const clean=(key,max)=>{const value=input[key]??'';if(typeof value!=='string'||value.length>max)throw Error(`Invalid ${key}.`);return value.trim();};
@@ -36,7 +36,8 @@ function validateJob(input,previous={},payment,now=new Date().toISOString()) {
  if(['scheduled','started'].includes(result.stage)&&(!result.scheduledDate||!result.crew))throw Error('Add a scheduled date and assigned crew.');
  if(result.stage==='started') { result.startedAt ||= now; result.completedAt=null; }
  if(result.stage==='completed') {if(!result.startedAt)throw Error('Mark this job In Progress before completing it.');result.completedAt ||= now;}
- if(result.stage==='closed'&&(!result.completedAt||!payment.fullyPaid))throw Error('Complete the job and fully pay all linked invoices, including approved change orders, before closing it.');
+ if(result.stage==='closed'&&!payment.fullyPaid)throw Error('Fully pay all linked invoices, including approved change orders, before closing this job.');
+ if(payment.fullyPaid&&result.stage!=='closed')throw Error('Paid-in-full jobs are automatically Closed / Paid. Update the linked payments before changing the stage.');
  if(['ready','scheduled'].includes(result.stage)){result.startedAt=null;result.completedAt=null;}
  return result;
 }

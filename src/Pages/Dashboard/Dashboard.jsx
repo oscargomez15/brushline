@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
 import { Link } from "react-router-dom";
 import "../../Styling/Dashboard.css";
+import EstimateFollowUps from "./EstimateFollowUps";
 import UpcomingAppointments from "./UpcomingAppointments";
 
 const DASHBOARD_CACHE_KEY = "brushlineDashboardStats";
@@ -200,6 +201,7 @@ export default function Dashboard() {
       </div>
 
       <div className="dashboard-grid">
+        <EstimateFollowUps />
         <h2 className="db-section-heading db-pipeline-heading">Sales pipeline</h2>
         <h2 className="db-section-heading db-operations-heading">Appointments and approvals</h2>
         <h2 className="db-section-heading db-revenue-heading">Revenue</h2>
