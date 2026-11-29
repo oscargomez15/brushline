@@ -1,4 +1,4 @@
-const { getStore } = require("@netlify/blobs");
+const { strongStore, updateWithEtag } = require("./_blob-update");
 
 function safeStr(v) {
   return (v || "").toString().trim();
@@ -32,7 +32,7 @@ exports.handler = async (event) => {
       return json(400, { error: "Missing invoice id or token" });
     }
 
-    const invoicesStore = getStore("invoices", { siteID, token });
+    const invoicesStore = strongStore("invoices", siteID, token);
     const invoice = await invoicesStore.get(id, { type: "json" });
 
     if (!invoice) {
@@ -77,11 +77,11 @@ exports.handler = async (event) => {
         : [],
     };
 
-    await invoicesStore.setJSON(id, {
-      ...invoice,
-      viewedAt: new Date().toISOString(),
-      viewedBy: "customer",
-    });
+    // Conditional write on the latest invoice: a Tap to Pay payment recorded meanwhile is kept.
+    const viewedAt = new Date().toISOString();
+    await updateWithEtag(invoicesStore, id, (current) =>
+      current ? { value: { ...current, viewedAt, viewedBy: "customer" } } : null
+    );
 
     return json(200, safeInvoice);
   } catch (err) {

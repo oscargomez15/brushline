@@ -137,7 +137,7 @@ exports.handler = async (event, context) => {
           id: quote.depositWhopPaymentId ? `whop_${quote.depositWhopPaymentId}` : `deposit_${quote.id}`,
           amount: depositPaid,
           method: quote.depositWhopPaymentId
-            ? (quote.depositMethod === "ach" ? "whop_ach" : "whop")
+            ? (quote.depositMethod === "ach" ? "whop_ach" : quote.depositMethod === "tap" ? "whop_tap" : "whop")
             : (quote.depositCheckoutSessionId ? "stripe" : "other"),
           note: "Deposit",
           paidAt: quote.depositPaidAt || now,

@@ -2,12 +2,14 @@ import CrmLoading from "../../Components/CrmLoading";
 import CrmModal from "../../Components/CrmModal";
 import { showNotice } from "../../Components/CrmDialog";
 import SendConfirmationModal from "../../Components/SendConfirmationModal";
-import React, { useEffect, useMemo, useState } from "react";
+import TapToPayModal from "../../Components/TapToPayModal";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import netlifyIdentity from "netlify-identity-widget";
 import { getQuoteNumber } from "../../utils/quoteNumber";
 import { getJobTypeLabel } from "../../utils/jobTypeLabel";
 import { downloadPdfBlob, fetchPdf } from "../../utils/pdfBrowser";
+import { refreshDecision, paidSinceLoaded, PAID_WHILE_OPEN_NOTE } from "../../utils/invoiceRefresh";
 
 const fmtMoney = (n) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n) || 0);
@@ -89,6 +91,14 @@ export default function InvoiceEditor() {
   const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [tapOpen, setTapOpen] = useState(false);
+  // Unsaved edits in the form: a background reload never overwrites them.
+  const [dirty, setDirty] = useState(false);
+  const [paidWhileOpen, setPaidWhileOpen] = useState(false);
+  const refreshing = useRef(false);
+  // The invoice as the server last returned it (load, reload, after a save or a recorded payment): what "paid while
+  // open" compares against, so the editor's own saves never look like a payment.
+  const baselineRef = useRef(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
@@ -160,6 +170,22 @@ try {
     document.title = isEdit ? "Edit Invoice | Brushline CRM" : "Create Invoice | Brushline CRM";
   }, [isEdit]);
 
+  const fetchInvoice = useCallback(async () => {
+    const user = netlifyIdentity.currentUser();
+    const jwt = user ? await user.jwt() : null;
+    if (!jwt) throw new Error("Please log in first.");
+
+    const res = await fetch(`/.netlify/functions/get-invoice?id=${encodeURIComponent(id)}`, {
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+      },
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || "Failed to load invoice");
+    return { ...emptyInvoice, ...data, lineItems: normalizeItems(data) };
+  }, [id]);
+
   useEffect(() => {
     if (!isEdit) return;
 
@@ -167,32 +193,65 @@ try {
       try {
         setLoading(true);
         setErr("");
-
-        const user = netlifyIdentity.currentUser();
-        const jwt = user ? await user.jwt() : null;
-        if (!jwt) throw new Error("Please log in first.");
-
-        const res = await fetch(`/.netlify/functions/get-invoice?id=${encodeURIComponent(id)}`, {
-          headers: {
-            Authorization: `Bearer ${jwt}`,
-          },
-        });
-
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error || "Failed to load invoice");
-
-        setInvoice({
-          ...emptyInvoice,
-          ...data,
-          lineItems: normalizeItems(data),
-        });
+        const loaded = await fetchInvoice();
+        baselineRef.current = loaded;
+        setInvoice(loaded);
+        setDirty(false);
+        setPaidWhileOpen(false);
       } catch (e) {
         setErr(e.message || "Failed to load invoice");
       } finally {
         setLoading(false);
       }
     })();
-  }, [id, isEdit]);
+  }, [fetchInvoice, isEdit]);
+
+  // Re-reads the invoice after a Tap to Pay (the webhook records the payment on the server) and whenever the window
+  // comes back into view. Without unsaved edits it shows the stored invoice; with them, it only says it was paid.
+  const refreshInvoice = useCallback(async () => {
+    if (!isEdit || refreshing.current || saving || recordingPayment) return;
+    refreshing.current = true;
+    try {
+      const fresh = await fetchInvoice();
+      const decision = refreshDecision(baselineRef.current, fresh, dirty);
+      if (decision === "note") setPaidWhileOpen(true);
+      else if (decision === "replace") {
+        baselineRef.current = fresh;
+        setInvoice(fresh);
+      }
+    } catch {
+      /* a background refresh never interrupts the editor */
+    } finally {
+      refreshing.current = false;
+    }
+  }, [dirty, fetchInvoice, isEdit, recordingPayment, saving]);
+
+  const reloadInvoice = async () => {
+    try {
+      setErr("");
+      const fresh = await fetchInvoice();
+      baselineRef.current = fresh;
+      setInvoice(fresh);
+      setDirty(false);
+      setPaidWhileOpen(false);
+    } catch (e) {
+      setErr(e.message || "Failed to load invoice");
+    }
+  };
+
+  useEffect(() => {
+    if (!isEdit) return undefined;
+    const onFocus = () => refreshInvoice();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshInvoice();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isEdit, refreshInvoice]);
 
   const items = useMemo(() => normalizeItems(invoice), [invoice]);
 
@@ -272,6 +331,8 @@ try {
         balanceDue: data.balanceDue,
         paymentStatus: data.paymentStatus,
       }));
+      // The payment Oscar just recorded is part of the baseline (not "paid while open").
+      baselineRef.current = { ...baselineRef.current, depositPaid: data.depositPaid, balanceDue: data.balanceDue, paymentStatus: data.paymentStatus };
       setPaymentOpen(false);
       if (data.emailSent) {
         showNotice(`Payment recorded and receipt emailed to ${data.emailSentTo}.`, { title: "Payment recorded", tone: "success" });
@@ -286,6 +347,7 @@ try {
   };
 
   const setField = (key, value) => {
+    setDirty(true);
     setInvoice((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -298,6 +360,7 @@ try {
         stripe: "Stripe",
         whop: "Whop",
         whop_ach: "Whop (Bank ACH)",
+        whop_tap: "Whop (Tap to Pay)",
         bank_transfer: "Bank Transfer",
         other: "Other",
     };
@@ -306,6 +369,7 @@ try {
     };
 
   const updateLineItem = (index, patch) => {
+    setDirty(true);
     setInvoice((prev) => {
       const next = [...normalizeItems(prev)];
       const current = next[index] || { description: "", qty: 1, unitPrice: 0, total: 0 };
@@ -329,6 +393,7 @@ try {
   `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
   const addLineItem = () => {
+    setDirty(true);
     setInvoice((prev) => ({
       ...prev,
       lineItems: [...normalizeItems(prev), { id: makeLineId(), description: "", qty: 1, unitPrice: 0, total: 0 }],
@@ -336,6 +401,7 @@ try {
   };
 
   const removeLineItem = (index) => {
+    setDirty(true);
     setInvoice((prev) => ({
       ...prev,
       lineItems: normalizeItems(prev).filter((_, i) => i !== index),
@@ -343,6 +409,7 @@ try {
   };
 
   const handleSave = async () => {
+    if (paidWhileOpen) return;
     try {
       setSaving(true);
       setErr("");
@@ -350,6 +417,13 @@ try {
       const user = netlifyIdentity.currentUser();
       const jwt = user ? await user.jwt() : null;
       if (!jwt) throw new Error("Please log in first.");
+
+      // Paid since this form loaded it (a tap, a payment in another tab)? Saving would write the older payments and
+      // balance over it: stop and show the reload note instead.
+      if (id && paidSinceLoaded(baselineRef.current, await fetchInvoice())) {
+        setPaidWhileOpen(true);
+        return;
+      }
 
       const payload = {
         ...invoice,
@@ -381,6 +455,13 @@ try {
       }
 
       setInvoice((prev) => ({ ...prev, ...payload }));
+      setDirty(false);
+      // New baseline: the invoice as the server now stores it, so the next save isn't mistaken for a payment.
+      try {
+        baselineRef.current = await fetchInvoice();
+      } catch {
+        baselineRef.current = { ...baselineRef.current, ...payload };
+      }
       showNotice("Your invoice changes have been saved.", { title: "Invoice saved", tone: "success" });
     } catch (e) {
       setErr(e.message || "Failed to save invoice");
@@ -883,6 +964,9 @@ const previewUrl = invoice?.id
         }
         .payment-cta:hover { background: #1d4ed8; }
         .payment-cta:disabled { cursor: not-allowed; opacity: .55; box-shadow: none; }
+        .payment-cta.secondary { margin-top: 8px; background: #fff; color: #1d4ed8; border: 1px solid #2563eb; box-shadow: none; }
+        .payment-cta.secondary:hover { background: #eff6ff; }
+        .payment-cta-hint { margin: 6px 2px 0; color: #64748b; font-size: 12px; line-height: 1.45; text-align: center; }
         .payment-backdrop {
           position: fixed;
           inset: 0;
@@ -1081,13 +1165,21 @@ const previewUrl = invoice?.id
             <button className="btn primary" onClick={handleSendInvoice} disabled={sending || !id}>
               {sending ? "Sending..." : "Send Invoice"}
             </button>
-            <button className="btn success" onClick={handleSave} disabled={saving}>
+            <button className="btn success" onClick={handleSave} disabled={saving || paidWhileOpen}>
               {saving ? "Saving..." : "Save Invoice"}
             </button>
           </div>
         </div>
 
         {err ? <div className="invoice-state">{err}</div> : null}
+        {paidWhileOpen ? (
+          <div className="invoice-state" role="status">
+            {PAID_WHILE_OPEN_NOTE}{" "}
+            <button type="button" className="btn" onClick={reloadInvoice}>
+              Reload
+            </button>
+          </div>
+        ) : null}
 
         <div className="invoice-grid">
           <div className="invoice-card">
@@ -1289,6 +1381,14 @@ const previewUrl = invoice?.id
             >
               {balanceDue <= 0 ? "Invoice Paid in Full" : "Record Payment"}
             </button>
+            {id && balanceDue > 0 ? (
+              <>
+                <button type="button" className="payment-cta secondary" onClick={() => { setErr(""); setTapOpen(true); }}>
+                  Collect with Tap to Pay – {fmtMoney(balanceDue)}
+                </button>
+                <p className="payment-cta-hint">Opens the Whop app on your iPhone. The payment records itself.</p>
+              </>
+            ) : null}
             </div>
 
           </div>
@@ -1378,6 +1478,19 @@ const previewUrl = invoice?.id
               </div>
             </div>
           </CrmModal>
+        ) : null}
+        {tapOpen ? (
+          <TapToPayModal
+            kind="invoice"
+            id={id}
+            title="Collect with Tap to Pay"
+            subtitle={`${invoice.invoiceNumber || "Invoice"} · ${invoice.clientName || "Customer"}`}
+            balance={balanceDue}
+            onClose={() => {
+              setTapOpen(false);
+              refreshInvoice();
+            }}
+          />
         ) : null}
         {previewOpen ? (
           <CrmModal label="Invoice preview"

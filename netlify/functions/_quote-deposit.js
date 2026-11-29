@@ -8,6 +8,13 @@ const { updateWithEtag } = require("./_blob-update");
 
 const DEPOSIT_TYPE = "quote_deposit";
 
+// The deposit the customer owes on an approved quote (grand total × deposit percent, 40% by default), in dollars.
+function depositRequiredFor(quote) {
+  const total = Number(quote?.grandTotal || 0);
+  const depositPercent = Number(quote?.depositPercent || 0.4);
+  return Math.round(total * depositPercent * 100) / 100;
+}
+
 function isDepositPaid(quote) {
   return quote?.depositPaid === true || quote?.depositStatus === "paid";
 }
@@ -37,7 +44,10 @@ function paymentMethod(payment) {
   const fromMeta = payment?.metadata?.method;
   if (fromMeta === "ach" || fromMeta === "card" || fromMeta === "tap") return fromMeta;
   const type = payment?.payment_method_type || payment?.payment_instrument?.payment_method_type;
-  return type === "us_bank_account" ? "ach" : "card";
+  if (type === "us_bank_account") return "ach";
+  // An in-person card (Tap to Pay) is "tap" in every deposit field (depositMethod, extra/review/refund entries).
+  if (type === "card_present" || payment?.checkout_surface === "card_present") return "tap";
+  return "card";
 }
 
 // Why a payment does not belong to this quote's deposit, or null when it does.
@@ -382,6 +392,7 @@ module.exports = {
   storedCheckoutFor,
   REVIEW_REASONS,
   notifyDepositChange,
+  depositRequiredFor,
   isDepositPaid,
   paymentOutcome,
   foreignReason,

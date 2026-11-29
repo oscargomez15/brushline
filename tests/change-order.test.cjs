@@ -112,6 +112,7 @@ test("successful invoice email returns its recipient", async () => {
   const result = await f.handler(post({ invoiceId: "original" }), auth);
   assert.equal(result.statusCode, 200);
   assert.equal(JSON.parse(result.body).sentTo, "customer@example.com");
+  assert.ok(f.stores.get("invoices").get("original").sentAt, "still marked sent");
 });
 
 test("expired quote approval is rejected without saving a signature or changing status", async () => {

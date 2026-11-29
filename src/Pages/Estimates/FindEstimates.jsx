@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import SendConfirmationModal from "../../Components/SendConfirmationModal";
 import DeleteEstimatesModal from "./DeleteEstimatesModal";
 import EstimateActionModal from "./EstimateActionModal";
+import TapToPayModal from "../../Components/TapToPayModal";
 import FindPageSkeleton from "../../Components/FindPageSkeleton";
 import '../../Styling/JobCosts.css';
 
@@ -49,6 +50,15 @@ const fmtMoney = (n) =>
 const mapsUrl = (address) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
+// Approved quote (not a change order) whose deposit isn't paid or clearing: Oscar can take it with Tap to Pay.
+const canTapDeposit = (quote) =>
+  quote.status === "approved" &&
+  quote.documentType !== "change_order" &&
+  !quote.parentQuoteId &&
+  quote.depositPaid !== true &&
+  quote.depositStatus !== "paid" &&
+  quote.depositStatus !== "processing";
+
 export default function FindEstimates() {
   const navigate = useNavigate();
 
@@ -59,12 +69,14 @@ export default function FindEstimates() {
   const [action, setAction] = useState(null);
   const [followUpQuote, setFollowUpQuote] = useState(null);
   const [notice, setNotice] = useState("");
+  const [tapQuote, setTapQuote] = useState(null);
   const openAction = (quote, type) => { setOpenMenuId(null); setAction({ quote, type }); };
   const extraActions = (quote) => <>
     <button type="button" className="kebab-item" role="menuitem" onClick={() => { setOpenMenuId(null); setFollowUpQuote(quote); }}>Follow-up status / verbal approval</button>
     <button type="button" className="kebab-item" role="menuitem" onClick={() => openAction(quote, "forward")}>Forward Estimate</button>
     {quote.status === "approved" && quote.documentType !== "change_order" && <button type="button" className="kebab-item" role="menuitem" onClick={() => openAction(quote, "change")}>Create Change Order</button>}
     <button type="button" className="kebab-item" role="menuitem" onClick={() => navigate(`/crm/estimates/costs/${encodeURIComponent(quote.id)}`)}>Job Costs</button>
+    {canTapDeposit(quote) && <button type="button" className="kebab-item" role="menuitem" onClick={() => { setOpenMenuId(null); setTapQuote(quote); }}>Collect deposit with Tap to Pay</button>}
   </>;
   const [items, setItems] = useState([]);
   const [err, setErr] = useState("");
@@ -626,6 +638,7 @@ const handleRegeneratePdf = async (quoteId) => {
         else if (data.emailSent) setConfirmation({ title: "Change order sent", message: "The customer has been emailed the change order to review and sign." });
         setAction(null);
       }} />}
+      {tapQuote && <TapToPayModal kind="quote" id={tapQuote.id} title="Collect deposit with Tap to Pay" subtitle={`#${getQuoteNumber(tapQuote)} · ${tapQuote.clientName || "Customer"}`} onClose={() => setTapQuote(null)} />}
       {deleteQuotes && <DeleteEstimatesModal quotes={deleteQuotes} onClose={() => setDeleteQuotes(null)} onDeleted={(ids) => { setItems((prev) => prev.filter((item) => !ids.includes(item.id))); setSelectedIds((prev) => prev.filter((id) => !ids.includes(id))); if (ids.length) setNotice(`${ids.length} estimate(s) deleted.`); }} />}
       {confirmation && <SendConfirmationModal {...confirmation} onClose={() => setConfirmation(null)} />}
       {historyOpen && (
