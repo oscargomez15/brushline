@@ -1,7 +1,7 @@
 const TWO_DAYS=48*60*60*1000;
 function followUpSuggestions(quotes,events,plans,settings,reminders,now=Date.now()) {
  const latest=new Map();
- for(const event of events){if(event.type!=='email'||event.status!=='accepted'||event.documentType!=='quote'||!['Quote email','Quote resend / forward'].includes(event.title))continue;const at=Date.parse(event.at);if(!Number.isFinite(at)||at>now)continue;const list=latest.get(event.documentId)||[];list.push(event);latest.set(event.documentId,list);}
+ for(const event of events){if(event.type!=='email'||event.status!=='accepted'||event.documentType!=='quote'||!['Quote email','Quote resend / forward','Estimate follow-up email'].includes(event.title))continue;const at=Date.parse(event.at);if(!Number.isFinite(at)||at>now)continue;const list=latest.get(event.documentId)||[];list.push(event);latest.set(event.documentId,list);}
  const items=[];let unknownSentCount=0;
  for(const q of quotes){
   if(!['awaiting_approval','pending','sent','viewed'].includes(q.status)||q.approvedAt||q.parentQuoteId||q.documentType==='change_order')continue;

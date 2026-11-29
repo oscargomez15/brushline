@@ -7,6 +7,7 @@ import ListPagination, { useListPagination } from '../../Components/ListPaginati
 import { PIPELINE_STAGES, LOST_REASONS, validatePipeline } from '../../utils/estimatePipeline';
 import { JOB_STAGES, validateJob } from '../../utils/jobPipeline';
 import '../../Styling/EstimatePipeline.css';
+import '../../Styling/JobCosts.css';
 
 const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
 async function request(body, production = false) {

@@ -292,7 +292,7 @@ const handleRegeneratePdf = async (quoteId) => {
       <header className="fe-page-header">
         <div>
           <span className="fe-eyebrow">Estimates</span>
-          <h1>Find an estimate</h1><button type="button" onClick={() => navigate("/crm/estimates/pipeline")}>Pipeline view</button>
+          <h1>Find an estimate</h1><button type="button" className="crm-view-button" onClick={() => navigate("/crm/estimates/pipeline")}><span aria-hidden="true">▥</span> Pipeline view <span aria-hidden="true">→</span></button>
           <p>Search, review, and manage every customer estimate in one place.</p>
         </div>
         <button type="button" className="fe-primary-btn" onClick={() => navigate("/crm/estimates/create")}>
@@ -381,7 +381,7 @@ const handleRegeneratePdf = async (quoteId) => {
                         <div className="fe-client-meta">
                           <div className="fe-client-name">{x.clientName || "—"}</div>
                           <div className="fe-client-id">#{getQuoteNumber(x)}{x.parentQuoteId && <div>Change order for #{x.parentQuoteNumber}</div>}</div>
-                          <button type="button" className="jc-estimate-link" onClick={event => { event.stopPropagation(); navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`); }}>Job Costs</button>
+                          <button type="button" className="jc-estimate-link crm-cost-button" onClick={event => { event.stopPropagation(); navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`); }}>Job Costs</button>
                         </div>
                       </div>
                     </td>
@@ -574,7 +574,7 @@ const handleRegeneratePdf = async (quoteId) => {
                 </div>
 
                 <div className="fe-mobile-actions">
-                  <button type="button" className="fe-mobile-open" onClick={() => navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`)}>Job Costs</button>
+                  <button type="button" className="fe-mobile-open crm-cost-button" onClick={() => navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`)}>Job Costs</button>
                   <button type="button" className="fe-mobile-open" onClick={() => navigate(`/quote/${x.id}`)}>
                     Open Estimate
                   </button>

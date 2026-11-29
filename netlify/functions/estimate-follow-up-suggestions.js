@@ -14,8 +14,8 @@ exports.handler=async(event,context)=>{
    const quote=await store('quotes').get(body.id,{type:'json',consistency:'strong'});if(!quote)return json(404,{error:'Estimate not found.'});
    await reminders.setJSON(body.id,{action:body.action,at:new Date().toISOString(),by:context.clientContext.user.sub});return json(200,{ok:true});
   }
-  const [quotes,events,plans,settings,saved]=await Promise.all(['quotes','customer_activity','estimate_pipeline','quote_follow_up_settings','estimate_follow_up_reminders'].map(name=>all(store(name))));
+  const [quotes,events,plans,settings,saved,sends]=await Promise.all(['quotes','customer_activity','estimate_pipeline','quote_follow_up_settings','estimate_follow_up_reminders','estimate_follow_up_sends'].map(name=>all(store(name))));
   const map=rows=>new Map(rows.map(r=>[r.key,r.data]));
-  return json(200,followUpSuggestions(quotes.map(r=>r.data),events.map(r=>r.data),map(plans),map(settings),map(saved)));
+  return json(200,followUpSuggestions(quotes.map(r=>r.data),[...events.map(r=>r.data),...sends.filter(r=>r.data.status==='accepted').map(({data:s})=>({documentId:s.quoteId,documentType:'quote',type:'email',status:'accepted',title:'Estimate follow-up email',recipient:s.payload.to,at:s.acceptedAt}))],map(plans),map(settings),map(saved)));
  }catch(e){console.error('estimate follow-up suggestions failed',e);return json(500,{error:'Unable to load or update follow-up suggestions.'});}
 };
