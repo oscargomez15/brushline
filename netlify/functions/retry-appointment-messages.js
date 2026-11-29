@@ -15,15 +15,14 @@ exports.handler = async () => {
       const lockKey = "session-lock/" + record.bookingContext.id;
       const lock = await store.getWithMetadata(lockKey, { type: "json" });
       if (lock?.data.expires > Date.now()) continue;
-      // set(), not setJSON(): Netlify Blobs 10.x setJSON drops onlyIfMatch/onlyIfNew (see _blob-update.js).
-      const claimed = await store.set(lockKey, JSON.stringify({ expires: Date.now() + 300000 }), lock ? { onlyIfMatch: lock.etag } : { onlyIfNew: true });
+      const claimed = await store.setJSON(lockKey, { expires: Date.now() + 300000 }, lock ? { onlyIfMatch: lock.etag } : { onlyIfNew: true });
       if (!claimed.modified) continue;
       try {
         const current = await store.get(blob.key, { type: "json" });
         await sendAppointmentMessages(store, blob.key, current);
         await updateDeliveryNotification(current);
       } catch { console.error("Appointment message retry needs review", record.eventId); }
-      finally { await store.set(lockKey, JSON.stringify({ expires: 0 }), { onlyIfMatch: claimed.etag }); }
+      finally { await store.setJSON(lockKey, { expires: 0 }, { onlyIfMatch: claimed.etag }); }
       if (++attempted >= 1) return { statusCode: 200, body: "Processed one message outbox" };
     }
   }

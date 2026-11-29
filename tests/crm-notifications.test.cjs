@@ -7,11 +7,7 @@ const { notificationsFrom, notificationId } = helperSandbox.module.exports;
 
 test("manual and automated follow-up notifications use delivery IDs to deduplicate", async () => {
   const records = new Map();
-  const sandbox = { module: { exports: {} }, console, process: { env: {} }, require: name => name === "node:crypto" ? crypto : { getStore: () => ({
-    // Like @netlify/blobs 10.x: setJSON() ignores onlyIfNew (always writes); set() honours it.
-    setJSON: async (key, item) => { records.set(key, item); },
-    set: async (key, text, opts = {}) => { if (opts.onlyIfNew && records.has(key)) return { modified: false }; records.set(key, JSON.parse(text)); return { modified: true }; },
-  }) } };
+  const sandbox = { module: { exports: {} }, console, process: { env: {} }, require: name => name === "node:crypto" ? crypto : { getStore: () => ({ setJSON: async (key, item) => { if (!records.has(key)) records.set(key, item); } }) } };
   vm.runInNewContext(fs.readFileSync("netlify/functions/_crm-notifications.js", "utf8"), sandbox);
   const quote = { id: "q1", clientName: "Client", quoteNumber: "Q-1" };
   await sandbox.module.exports.recordQuoteFollowUp(quote, { deliveryId: "manual-1", mode: "manual", recipient: "client@example.com" });
@@ -34,7 +30,11 @@ test("quote views keep a stable notification separate from approval", () => {
 
 test("tracking validates access and preserves the first view across visits", async () => {
   let quote = { id: "q", viewToken: "secret", clientName: "Client", quoteNumber: "Q-2" }, index = {};
-  const sandbox = { exports: {}, console, process: { env: { NETLIFY_SITE_ID: "site", NETLIFY_AUTH_TOKEN: "token" } }, require: name => name === "crypto" ? crypto : { getStore: name => ({ get: async () => name === "quotes" ? quote : index, setJSON: async (id, value) => { if (name === "quotes") quote = value; else index = value; } }) } };
+  const blobs = { getStore: opts => { const name = typeof opts === "string" ? opts : opts.name; return { get: async () => name === "quotes" ? quote : index, setJSON: async (id, value) => { if (name === "quotes") quote = value; else index = value; }, set: async (id, text) => { if (name === "quotes") quote = JSON.parse(text); else index = JSON.parse(text); return { modified: true }; } }; } };
+  // The shared conditional-write helper runs for real over this store.
+  const blobUpdate = { exports: {} };
+  vm.runInNewContext(fs.readFileSync("netlify/functions/_blob-update.js", "utf8"), { module: blobUpdate, require: () => blobs });
+  const sandbox = { exports: {}, console, process: { env: { NETLIFY_SITE_ID: "site", NETLIFY_AUTH_TOKEN: "token" } }, require: name => name === "crypto" ? crypto : name === "./_blob-update" ? blobUpdate.exports : blobs };
   vm.runInNewContext(fs.readFileSync("netlify/functions/track-quote-view.js", "utf8"), sandbox);
   const run = token => sandbox.exports.handler({ httpMethod: "POST", body: JSON.stringify({ id: "q", t: token }), headers: { "user-agent": "test" } });
   assert.equal((await run("invalid")).statusCode, 403);
@@ -59,7 +59,7 @@ test("booking events are deduplicated with the canonical CRM lead", () => {
 });
 test("notification endpoint requires authentication and stores reads separately for each user", async () => {
   const writes = [], readKeys = [];
-  const sandbox = { exports: {}, Date, console, require: () => ({ notificationId, notificationsFrom, listRecords: async () => [], store: () => ({ set: async key => writes.push(key), get: async key => { readKeys.push(key); return null; } }) }) };
+  const sandbox = { exports: {}, Date, console, require: () => ({ notificationId, notificationsFrom, listRecords: async () => [], store: () => ({ setJSON: async key => writes.push(key), get: async key => { readKeys.push(key); return null; } }) }) };
   vm.runInNewContext(fs.readFileSync("netlify/functions/crm-notifications.js", "utf8"), sandbox);
   const run = (sub, ids) => sandbox.exports.handler({ httpMethod: "POST", body: JSON.stringify({ ids }) }, sub ? { clientContext: { user: { sub } } } : {});
   assert.equal((await run(null, [])).statusCode, 401);
