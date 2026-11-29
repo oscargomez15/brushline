@@ -34,6 +34,7 @@ const FindEstimates = lazy(() => import("./Pages/Estimates/FindEstimates"));
 const StartEstimate = lazy(() => import("./Pages/Estimator/Components/StartEstimate").then((module) => ({ default: module.StartEstimate })));
 const CustomersList = lazy(() => import("./Pages/Customers/CustomersList"));
 const EditEstimateRoute = lazy(() => import("./Pages/Estimates/EditEstimateRoute"));
+const JobCostsPage = lazy(() => import("./Pages/Estimates/JobCosts"));
 const Dashboard = lazy(() => import("./Pages/Dashboard/Dashboard"));
 const InvoiceEditor = lazy(() => import("./Pages/Invoices/InvoiceEditor"));
 const PublicInvoicePage = lazy(() => import("./Pages/Invoices/PublicInvoicePage"));
@@ -137,6 +138,7 @@ function App() {
             <Route path="estimates/find" element={<FindEstimates />} />
             <Route path="estimates/create" element={<StartEstimateRoute />} />
             <Route path="estimates/edit/:id" element={<EditEstimateRoute />} />
+            <Route path="estimates/costs/:id" element={<JobCostsPage />} />
 
             <Route path="estimator" element={<Estimator />} />
 

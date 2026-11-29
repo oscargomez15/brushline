@@ -10,6 +10,7 @@ import SendConfirmationModal from "../../Components/SendConfirmationModal";
 import DeleteEstimatesModal from "./DeleteEstimatesModal";
 import EstimateActionModal from "./EstimateActionModal";
 import FindPageSkeleton from "../../Components/FindPageSkeleton";
+import '../../Styling/JobCosts.css';
 
 function prettyUA(ua = "") {
   const s = ua.toLowerCase();
@@ -61,6 +62,7 @@ export default function FindEstimates() {
     <button type="button" className="kebab-item" role="menuitem" onClick={() => { setOpenMenuId(null); setFollowUpQuote(quote); }}>Follow-up status / verbal approval</button>
     <button type="button" className="kebab-item" role="menuitem" onClick={() => openAction(quote, "forward")}>Forward Estimate</button>
     {quote.status === "approved" && quote.documentType !== "change_order" && <button type="button" className="kebab-item" role="menuitem" onClick={() => openAction(quote, "change")}>Create Change Order</button>}
+    <button type="button" className="kebab-item" role="menuitem" onClick={() => navigate(`/crm/estimates/costs/${encodeURIComponent(quote.id)}`)}>Job Costs</button>
   </>;
   const [items, setItems] = useState([]);
   const [err, setErr] = useState("");
@@ -375,6 +377,7 @@ const handleRegeneratePdf = async (quoteId) => {
                         <div className="fe-client-meta">
                           <div className="fe-client-name">{x.clientName || "—"}</div>
                           <div className="fe-client-id">#{getQuoteNumber(x)}{x.parentQuoteId && <div>Change order for #{x.parentQuoteNumber}</div>}</div>
+                          <button type="button" className="jc-estimate-link" onClick={event => { event.stopPropagation(); navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`); }}>Job Costs</button>
                         </div>
                       </div>
                     </td>
@@ -567,6 +570,7 @@ const handleRegeneratePdf = async (quoteId) => {
                 </div>
 
                 <div className="fe-mobile-actions">
+                  <button type="button" className="fe-mobile-open" onClick={() => navigate(`/crm/estimates/costs/${encodeURIComponent(x.id)}`)}>Job Costs</button>
                   <button type="button" className="fe-mobile-open" onClick={() => navigate(`/quote/${x.id}`)}>
                     Open Estimate
                   </button>

@@ -147,6 +147,12 @@ export default function Dashboard() {
             <div className="db-skeleton db-skeleton-pill" />
             </div>
 
+            <div className="db-card db-stat-card db-average-job-card">
+            <div className="db-skeleton db-skeleton-label" />
+            <div className="db-skeleton db-skeleton-value" />
+            <div className="db-skeleton db-skeleton-text" />
+            </div>
+
             <div className="db-card db-chart-card">
             <div className="db-skeleton db-skeleton-chart-title" />
             <div className="db-skeleton db-skeleton-chart-subtitle" />
@@ -214,12 +220,21 @@ export default function Dashboard() {
                 <strong>{stats?.approvedQuotesYTD || 0}</strong>
                 </div>
 
-                <div className="db-revenue-metric">
-                <span>Average Approved Quote</span>
-                <strong>{fmtMoney(stats?.avgApprovedQuote)}</strong>
-                </div>
             </div>
         </div>
+
+        <section className="db-card db-stat-card db-average-job-card" aria-labelledby="average-job-size-title">
+          <h3 className="db-card-label" id="average-job-size-title">Average Job Size (YTD)</h3>
+          <div className="db-card-value">
+            {stats?.approvedQuotesYTD > 0 ? fmtMoney(stats?.avgApprovedQuote) : "—"}
+          </div>
+          <div className="db-card-subtle">
+            {stats?.approvedQuotesYTD > 0
+              ? `Based on ${stats.approvedQuotesYTD} approved ${stats.approvedQuotesYTD === 1 ? "quote" : "quotes"} in ${stats.year}`
+              : `No approved jobs in ${stats?.year} yet`}
+          </div>
+          <div className="db-card-subtle">Approved quote value ÷ approved quote count</div>
+        </section>
 
         <div className="db-card db-stat-card db-pipeline-card">
           <div className="db-card-label">Estimate Pipeline</div>

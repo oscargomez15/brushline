@@ -7,6 +7,7 @@ import { InteriorEstimator } from "./Components/InteriorEstimator";
 import { StartEstimate } from "./Components/StartEstimate";
 import HandymanEstimator from "./Components/HandymanEstimator";
 import { FiArrowRight, FiHome, FiLayers, FiSun, FiTool } from "react-icons/fi";
+import { JobCosts } from '../Estimates/JobCosts';
 
 const readEstimateDraft = () => {
   try {
@@ -18,6 +19,8 @@ const readEstimateDraft = () => {
 
 export const Estimator = () => {
   const location = useLocation();
+  const [estimateTab, setEstimateTab] = useState('estimate');
+  const [costsVisited, setCostsVisited] = useState(false);
   const [draftData, setDraftData] = useState(readEstimateDraft);
   const [jobType, setJobType] = useState(() => localStorage.getItem("jobType") || "");
   const [step, setStep] = useState(() => localStorage.getItem("estimateStep") || "customer");
@@ -392,6 +395,18 @@ export const Estimator = () => {
   return (
     <section className="paint-calculator-wrapper estimator-workspace-screen">
       <div className="content-wrapper">
+        <div className="jc-tabs" role="tablist" aria-label="Estimate workspace" onKeyDown={event => {
+          if (!isEditing || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 'estimate' : event.key === 'End' ? 'costs' : estimateTab === 'estimate' ? 'costs' : 'estimate';
+          setEstimateTab(next); if (next === 'costs') setCostsVisited(true);
+          document.getElementById(`estimate-tab-${next}`)?.focus();
+        }}>
+          <button type="button" role="tab" id="estimate-tab-estimate" aria-controls="estimate-panel-estimate" aria-selected={estimateTab === 'estimate'} tabIndex={estimateTab === 'estimate' ? 0 : -1} onClick={() => setEstimateTab('estimate')}>Estimate</button>
+          <button type="button" role="tab" id="estimate-tab-costs" aria-controls="estimate-panel-costs" aria-selected={estimateTab === 'costs'} tabIndex={estimateTab === 'costs' ? 0 : -1} disabled={!isEditing} title={!isEditing ? 'Save the estimate first, then open Job Costs from the estimates list.' : undefined} onClick={() => { setEstimateTab('costs'); setCostsVisited(true); }}>Job Costs</button>
+        </div>
+        {!isEditing && <p className="jc-note">Save your estimate first, then open Job Costs from the estimates list.</p>}
+        <div className="jc-panel" role="tabpanel" id="estimate-panel-estimate" aria-labelledby="estimate-tab-estimate" hidden={estimateTab !== 'estimate'}>
         {!isEditing && (
           <div className="estimator-draft-toolbar">
             <button
@@ -600,6 +615,10 @@ export const Estimator = () => {
             </div>
           </CrmModal>
         )}
+        </div>
+        <div className="jc-panel" role="tabpanel" id="estimate-panel-costs" aria-labelledby="estimate-tab-costs" hidden={estimateTab !== 'costs'}>
+          {costsVisited && editingQuoteData?.id && <JobCosts key={editingQuoteData.id} quoteId={editingQuoteData.id} />}
+        </div>
       </div>
     </section>
   );
