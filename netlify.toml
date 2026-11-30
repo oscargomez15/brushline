@@ -208,3 +208,6 @@
   for = "/static/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+[functions."sync-google-ads-leads"]
+  schedule = "*/15 * * * *"
