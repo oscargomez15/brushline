@@ -1,14 +1,15 @@
-import {useEffect, useState} from 'react';
+import {lazy, Suspense, useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useLocation} from 'react-router-dom';
-import EstimateRequestModal from './EstimateRequestModal';
 import {trackPixelLead} from '../utils/openaiPixel';
 import '../Styling/HomeConversion.css';
+const EstimateRequestModal = lazy(() => import('./EstimateRequestModal'));
 const serviceRoutes={'/painting':'painting','/drywall':'drywall','/cleaning':'cleaning','/home-services':'handyman'};
 export default function GuidedEstimateHost(){
   const {pathname}=useLocation();
   const isServiceArea = pathname.startsWith('/service-area/');
-  const enabled=pathname==='/' || Boolean(serviceRoutes[pathname]) || isServiceArea;
+  const isPaintingDetail = /^\/(interior|exterior)-painting(?:\/|$)/.test(pathname);
+  const enabled=isPaintingDetail || pathname==='/' || Boolean(serviceRoutes[pathname]) || isServiceArea;
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const launch = event => {
@@ -54,5 +55,5 @@ export default function GuidedEstimateHost(){
     }
   };
 
-  return open && enabled ? createPortal(<EstimateRequestModal initialService={isServiceArea ? 'painting' : serviceRoutes[pathname] || ''} onClose={() => setOpen(false)} onRequest={handleContactSubmit} onConfirmed={result => {trackPixelLead();setContactStatus({type:'success',message:'Your free estimate is booked for ' + result.preferredAppointment + '. We’ve saved your appointment and will send your confirmation details.'});}} submitting={submitting} status={contactStatus}/>,document.body):null;
+  return open && enabled ? createPortal(<Suspense fallback={<div role="status" className="calendar-panel">Loading estimate form…</div>}><EstimateRequestModal initialService={isServiceArea || isPaintingDetail ? 'painting' : serviceRoutes[pathname] || ''} onClose={() => setOpen(false)} onRequest={handleContactSubmit} onConfirmed={result => {trackPixelLead();setContactStatus({type:'success',message:'Your free estimate is booked for ' + result.preferredAppointment + '. We’ve saved your appointment and will send your confirmation details.'});}} submitting={submitting} status={contactStatus}/></Suspense>,document.body):null;
 }

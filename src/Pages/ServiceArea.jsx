@@ -1,3 +1,4 @@
+import { paintingServices } from '../data/paintingServices';
 import ServiceQuestions from '../Components/ServiceQuestions';
 import { useParams } from 'react-router-dom';
 import { serviceAreaData } from '../data/serviceAreas';import { motion } from 'framer-motion';
@@ -9,35 +10,7 @@ import { WhyUs } from '../Components/WhyUs';
 import '../Styling/ServiceArea.css';
 
 const ServiceArea = () => {
-        const services = [
-        {
-          src: "https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/paint-interior.mp4",
-          title: 'Interior Painting',
-          description:' Our expert team delivers flawless walls, ceilings, trim and accent walls using premium low-VOC paints for a durable, beautiful finish.',
-          items: [
-            "Walls & Ceilings (rooms, hallways, stairwells)",
-            "Trim, Baseboards & Crown Molding",
-            "Doors & Door Frames",
-            "Window Frames & Sills",
-            "Cabinet & Built-in Refinishing",
-            "Closets & Pantry Interiors",
-            "Accent Walls & Color-Blocking",
-            "Popcorn/Texture Removal & Repaint"]
-        },
-        {
-          src: "https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/exterior.mp4",
-          title: 'Exterior Painting',
-          description: 'Boost curb appeal with expert exterior painting. We use top of the line weather-resistant coatings for lasting protection and vibrant color.',
-          items: [    "Siding (Vinyl, Wood, Fiber Cement, Stucco)",
-            "Fascia, Soffits & Eaves",
-            "Trim, Shutters & Window Casings",
-            "Decks, Patios & Fences (Staining & Sealing)",
-            "Garage Doors & Carports",
-            "Porches & Railings",
-            "Stucco & Brick Painting",
-            "Pressure-Washing & Surface Prep"]
-        },
-      ];
+        const services = Object.entries(paintingServices).map(([kind, service]) => ({ src: service.image, title: service.label + ' Painting', description: service.description, href: '/' + kind + '-painting' }));
   const { citySlug } = useParams();
   const cityData = serviceAreaData[citySlug];
 

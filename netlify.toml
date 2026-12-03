@@ -6,6 +6,150 @@
   schedule = "*/5 * * * *"
 
 [[redirects]]
+  from = "/interior-painting"
+  to = "/interior-painting.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/"
+  to = "/interior-painting"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/cape-coral"
+  to = "/interior-painting/cape-coral.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/cape-coral/"
+  to = "/interior-painting/cape-coral"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/fort-myers"
+  to = "/interior-painting/fort-myers.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/fort-myers/"
+  to = "/interior-painting/fort-myers"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/estero"
+  to = "/interior-painting/estero.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/estero/"
+  to = "/interior-painting/estero"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/bonita-springs"
+  to = "/interior-painting/bonita-springs.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/bonita-springs/"
+  to = "/interior-painting/bonita-springs"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/naples"
+  to = "/interior-painting/naples.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/interior-painting/naples/"
+  to = "/interior-painting/naples"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting"
+  to = "/exterior-painting.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/"
+  to = "/exterior-painting"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/cape-coral"
+  to = "/exterior-painting/cape-coral.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/cape-coral/"
+  to = "/exterior-painting/cape-coral"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/fort-myers"
+  to = "/exterior-painting/fort-myers.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/fort-myers/"
+  to = "/exterior-painting/fort-myers"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/estero"
+  to = "/exterior-painting/estero.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/estero/"
+  to = "/exterior-painting/estero"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/bonita-springs"
+  to = "/exterior-painting/bonita-springs.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/bonita-springs/"
+  to = "/exterior-painting/bonita-springs"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/naples"
+  to = "/exterior-painting/naples.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/exterior-painting/naples/"
+  to = "/exterior-painting/naples"
+  status = 301
+  force = true
+
+[[redirects]]
   from = "/painting"
   to = "/painting.html"
   status = 200

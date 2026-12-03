@@ -113,7 +113,6 @@ export const Hamburger = () => {
                     {/* <li><a href="" onClick={() => setOpen(false)}>Pressure Wash</a></li> */}
                     </ul>
                 </li>
-                <li><a href="/gallery" tabIndex={isOpen ? '0' : '-1'} onClick={()=> {setOpen(false)}}>Gallery</a></li>
                 <li><a href="/#reviews" tabIndex={isOpen ? '0' : '-1'} onClick={()=> {setOpen(false)}}>Reviews</a></li>
                 <li><a href="#contact" tabIndex={isOpen ? '0' : '-1'} onClick={()=> {setOpen(false)}}>Contact</a></li>
             </ul>

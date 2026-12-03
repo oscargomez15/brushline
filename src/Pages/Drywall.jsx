@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import ServiceHeroActions from '../Components/ServiceHeroActions';
 import AutoCarousel from '../Components/AutoCarousel';
 import animateFaq from '../utils/animateFaq';
@@ -5,12 +6,9 @@ import '../Styling/PaintingFunnel.css';
 import '../Styling/ServiceHero.css';
 
 
-import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
 import '../Styling/Painting.css'
 import { MdKeyboardArrowDown } from "react-icons/md";
 import { Contact } from './Contact'
-import { TbSquareRoundedCheckFilled } from 'react-icons/tb';
 
 import { PaintingCard } from '../Components/PaintingCard';
 import { SignatureDivider } from '../Components/SignatureDivider';
@@ -18,11 +16,9 @@ import { Reviews } from './Reviews';
 import { ServiceAreaSection } from './ServiceAreaSection';
 import { WhyUs } from '../Components/WhyUs';
 
-export const Drywall = () => {
-        const [showModal, setShowModal] = useState(false);
-    const services = [
+export const Drywall = () => {    const services = [
         {
-          src: "https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/drywall-repair.mp4",
+          src: "/images/services/drywall-repair.webp",
           title: 'Drywall Repair',
           description:' From small holes to major water or fire damage, we specialize in fast, clean, and durable drywall repairs. Our services restore your walls and ceilings to like-new condition with minimal disruption. We address everything from nail pops and cracks to sagging ceilings and patch jobs of all sizes',
           items: [  "Hole and crack repair (nail pops, dents, etc.)",
@@ -33,7 +29,7 @@ export const Drywall = () => {
                     "Drywall patching"]
         },
         {
-          src: "https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/drywall-install.mp4",
+          src: "/images/services/drywall-install.webp",
           title: 'New Drywall Installation',
           description: "Our expert team provides professional drywall installation for both residential and commercial properties. Whether you're building new, or adding a room, we deliver smooth, precise drywall installation tailored to your space. We also offer soundproof and moisture-resistant drywall solutions to meet specialized needs.",
           items: ["New drywall installation (residential/commercial)",
@@ -43,7 +39,7 @@ export const Drywall = () => {
                 "Soundproof drywall installation",
                 "Moisture-resistant (green board) drywall installation"]
         },{
-        src: "https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/drywall-finish.mp4",
+        src: "/images/services/drywall-finish.webp",
           title: 'Drywall Finishing & Texturing',
           description: 'We deliver flawless drywall finishing, taping and mudding to sanding and custom textures. Choose from orange peel, knockdown, or a smooth finish to match your style. We also remove outdated popcorn ceilings and replace them with a fresh, modern look.',
           items: [  "Tape and mud (taping, joint compound)",
@@ -156,36 +152,8 @@ export const Drywall = () => {
 
   return (
     <div className='page painting-funnel-page other-service-page'>
-
-
-        <AnimatePresence>
-                {showModal && (
-                    <motion.div
-                    className="modal-overlay"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    >
-                        <motion.div
-                            className="modal cartoon-box"
-                            initial={{ scale: 0.8, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.8, opacity: 0 }}
-                            transition={{ duration: 0.3 }}
-                        >
-                            <div className="modal-text">
-                                <h2><TbSquareRoundedCheckFilled/> Message Sent</h2>
-                                <p>Thanks for reaching out! We'll get back to you within 24 hours.</p>
-                            </div>
-                            <button onClick={() => setShowModal(false)} className='button'>Close</button>
-                        </motion.div>
-                    </motion.div>
-                )}
-                </AnimatePresence>
         <section className='landing-hero-wrapper'>
-            <div className="landing-hero"><video muted autoPlay loop playsInline className='video-desktop'>
-                <source src="https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/drywall-hero.mp4" />
-            </video>
+            <div className="landing-hero"><img src="/images/services/drywall-hero.webp" alt="" className="video-desktop" width="1080" height="1920" fetchPriority="high" loading="eager" />
                 <div className="contact-mini-container"><span className="painting-eyebrow">Fort Myers · Estero · Bonita Springs · Naples</span>
                     <h1 className='section-title'> <span>Drywall Services</span> from Naples to Fort Myers</h1>
                         <p>Smooth walls, seamless repairs, and clean finishes for homes and businesses across Southwest Florida.</p>

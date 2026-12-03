@@ -1,35 +1,18 @@
-import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import "../Styling/PaintingService.css";
+import { useState } from "react";
 import { FaCheck } from "react-icons/fa";
 
-export const PaintingCard = ({ src, title, items, description }) => {
-  const videoRef = useRef(null);
+export const PaintingCard = ({ src, title, items = [], description, href }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleItems = expanded ? items : items.slice(0, 4);
-
-  const handleMouseEnter = () => {
-    videoRef.current?.play();
-  };
-
-  const handleMouseLeave = () => {
-    videoRef.current?.pause();
-  };
 
   return (
     <div
       className="painting-card-modern"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
     >
       <div className="painting-video-wrap">
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          preload="metadata"
-          className="painting-video"
-        >
-          <source src={src} />
-        </video>
+        <img src={src} alt={title} loading="lazy" decoding="async" width="800" height="1422" className="painting-video" />
 
         <div className="painting-video-overlay"></div>
       </div>
@@ -40,7 +23,7 @@ export const PaintingCard = ({ src, title, items, description }) => {
           <p>{description}</p>
         </div>
 
-        <ul className="painting-services-list">
+        {href ? <Link className="painting-learn-more" to={href} aria-label={`Learn more about ${title.toLowerCase()}`}>Learn more</Link> : <><ul className="painting-services-list">
           {visibleItems.map((item, index) => (
             <li key={index}>
               <div className="painting-check">
@@ -51,7 +34,7 @@ export const PaintingCard = ({ src, title, items, description }) => {
             </li>
           ))}
         </ul>
-        {items.length > 4 && <button className="painting-services-expand" type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show less' : `View all ${items.length} services`}</button>}
+        {items.length > 4 && <button className="painting-services-expand" type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show less' : `View all ${items.length} services`}</button>}</>}
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ import '../Styling/ServiceAreaSection.css';
 import { Link } from 'react-router-dom';
 import { FaArrowRight } from 'react-icons/fa';
 
-export const ServiceAreaSection = () => {
+export const ServiceAreaSection = ({ paintingKind }) => {
   const cities = [
     { image: cape, title: 'Cape Coral', link: '/service-area/cape-coral-painter' },
     { image: fortMyers, title: 'Fort Myers', link: '/service-area/fort-myers-painter' },
@@ -31,7 +31,7 @@ export const ServiceAreaSection = () => {
 
         <div className="city-grid">
           {cities.map((city, index) => (
-            <Link to={city.link} key={index} className="city-card">
+            <Link to={paintingKind ? '/' + paintingKind + '-painting/' + city.link.split('/').pop().replace(/-painter$/, '') : city.link} key={index} className="city-card">
               <img loading="lazy" decoding="async" width="600" height="400" src={city.image} alt={`${city.title} painting service area`} />
 
               <div className="city-overlay"></div>

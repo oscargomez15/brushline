@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import netlifyIdentity from 'netlify-identity-widget';
-const allowed=path=>/^\/(?:painting|drywall|cleaning|privacy|accessibility|assistant)?$/.test(path)||/^\/service-area\/[a-z0-9-]{1,80}$/.test(path);
+const allowed=path=>/^\/(?:painting|drywall|cleaning|privacy|accessibility|assistant)?$/.test(path)||/^\/(?:interior|exterior)-painting(?:\/[a-z-]+)?$/.test(path)||/^\/service-area\/[a-z0-9-]{1,80}$/.test(path);
 const uuid=()=>window.crypto.randomUUID();
 export default function WebsiteAnalytics(){
   const {pathname}=useLocation();

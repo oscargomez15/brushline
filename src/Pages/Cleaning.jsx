@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import ServiceHeroActions from '../Components/ServiceHeroActions';
 import AutoCarousel from '../Components/AutoCarousel';
 import { Reviews } from './Reviews';
@@ -10,16 +11,13 @@ import React from 'react'
 import '../Styling/Painting.css'
 import { MdKeyboardArrowDown } from "react-icons/md";
 import { Contact } from './Contact'
-import { motion, AnimatePresence} from 'framer-motion'
 import { PaintingCard } from '../Components/PaintingCard'
-import { TbSquareRoundedCheckFilled } from 'react-icons/tb';
-import { useState } from 'react';
 import { SignatureDivider } from '../Components/SignatureDivider';
 
 export const Cleaning = () => {
         const services = [
         {
-          src:"https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/residential-cleaning.mp4",
+          src:"/images/services/residential-cleaning.webp",
           title: 'Residential Cleaning',
           description:'Keep your home spotless and stress-free with our trusted residential cleaning services.',
           items:[  "Dusting of furniture, shelves, and décor",
@@ -29,7 +27,7 @@ export const Cleaning = () => {
                     "Bedroom tidying (making beds, dusting, floor cleaning)"]
         },
         {
-          src: "https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/cleaning-window.mp4",
+          src: "/images/services/cleaning-window.webp",
           title: 'Window Cleaning',
           description:'Bring more natural light into your home or business with streak-free window cleaning services! ',
           items:[  "Interior and exterior window glass cleaning",
@@ -39,7 +37,7 @@ export const Cleaning = () => {
                     "Optional screen cleaning (if removable)"]
         },
         {
-          src:"https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/cleaning-toilet.mp4",
+          src:"/images/services/cleaning-toilet.webp",
           title: 'Rental Cleaning',
           description:"Turnover made easy! Whether you're a landlord or tenant, our rental cleaning services ensure your property is spotless and ready for the next move-in. ",
           items:[  "Complete bathroom and kitchen sanitization",
@@ -50,7 +48,7 @@ export const Cleaning = () => {
                     "Trash removal"]
         },
         {
-          src: "https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/fan-cleaning.mp4",
+          src: "/images/services/fan-cleaning.webp",
           title: 'Deep Cleaning',
           description:'We tackle built-up dirt, grime, and hidden allergens in hard-to-reach areas. Perfect for seasonal cleanups, post-renovation, or when you just want a fresh start!',
           items:[
@@ -133,42 +131,12 @@ export const Cleaning = () => {
             answer: "Yes, we offer gift cards that make a perfect gift for friends and family in need of a cleaning service!"
         }
     ];
-
-            const [showModal, setShowModal] = useState(false);
-
     const toggleAccordion = animateFaq;
 
   return (
     <section className='page painting-funnel-page other-service-page'>
-
-        <AnimatePresence>
-                {showModal && (
-                    <motion.div
-                    className="modal-overlay"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    >
-                        <motion.div
-                            className="modal cartoon-box"
-                            initial={{ scale: 0.8, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.8, opacity: 0 }}
-                            transition={{ duration: 0.3 }}
-                        >
-                            <div className="modal-text">
-                                <h2><TbSquareRoundedCheckFilled/> Message Sent</h2>
-                                <p>Thanks for reaching out! We'll get back to you within 24 hours.</p>
-                            </div>
-                            <button onClick={() => setShowModal(false)} className='button'>Close</button>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
         <section className='landing-hero-wrapper'>
-            <div className="landing-hero"><video muted autoPlay loop playsInline className=' video-desktop'>
-                <source src="https://oscargomez-webportfolio.s3.us-east-1.amazonaws.com/cleaning.MP4"/>
-            </video>
+            <div className="landing-hero"><img src="/images/services/cleaning.webp" alt="" className="video-desktop" width="1080" height="1920" fetchPriority="high" loading="eager" />
                 <div className="contact-mini-container"><span className="painting-eyebrow">Fort Myers · Estero · Bonita Springs · Naples</span>
                     <h1 className='section-title'><span> Cleaning Service</span> for Homes and Businesses in SWFL</h1>
                     <p>Detailed cleaning for homes, rentals, and businesses. Tell us what you need and choose a time for your free estimate.</p>

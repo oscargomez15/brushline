@@ -4,28 +4,30 @@ import { useEffect, lazy, Suspense } from "react";
 import FindPageSkeleton from "./Components/FindPageSkeleton";
 import { Routes, Route, useNavigate, Navigate, useLocation } from "react-router-dom";
 import netlifyIdentity from "netlify-identity-widget";
-
 import ScrollToTop from "./Components/ScrollToTop";
 import RequireAuth from "./Components/RequireAuth";
-
-// Layouts
 import PublicLayout from "./Layouts/PublicLayout";
-
-// Pages
 import { Home } from "./Pages/Home";
-import { Painting } from "./Pages/Painting";
-import { Drywall } from "./Pages/Drywall";
-import { Cleaning } from "./Pages/Cleaning";
-import { Privacy } from "./Pages/Privacy";
-import { Accessibility } from "./Pages/Accessibility";
-import ServiceArea from "./Pages/ServiceArea";
 import { Login } from "./Pages/Login";
 import { NotFound } from "./Pages/NotFound";
-
-
 import PublicSEO from "./Components/PublicSEO";
 import WebsiteAnalytics from "./Components/WebsiteAnalytics";
 
+
+// Layouts
+
+// Pages
+const Painting = lazy(() => import("./Pages/Painting").then(module => ({default: module.Painting})));
+const Drywall = lazy(() => import("./Pages/Drywall").then(module => ({default: module.Drywall})));
+const Cleaning = lazy(() => import("./Pages/Cleaning").then(module => ({default: module.Cleaning})));
+const Privacy = lazy(() => import("./Pages/Privacy").then(module => ({default: module.Privacy})));
+const Accessibility = lazy(() => import("./Pages/Accessibility").then(module => ({default: module.Accessibility})));
+const ServiceArea = lazy(() => import("./Pages/ServiceArea"));
+
+
+
+const InteriorPainting = lazy(() => import("./Pages/PaintingService").then(m => ({default:m.InteriorPainting})));
+const ExteriorPainting = lazy(() => import("./Pages/PaintingService").then(m => ({default:m.ExteriorPainting})));
 const HomeServices = lazy(() => import("./Pages/HomeServices"));
 const CRMLayout = lazy(() => import("./Layouts/CRMLayout"));
 const Estimator = lazy(() => import("./Pages/Estimator/Estimator"));
@@ -119,6 +121,10 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<Home />} />
           <Route path="/painting" element={<Painting />} />
+          <Route path="/interior-painting" element={<InteriorPainting />} />
+          <Route path="/interior-painting/:citySlug" element={<InteriorPainting />} />
+          <Route path="/exterior-painting" element={<ExteriorPainting />} />
+          <Route path="/exterior-painting/:citySlug" element={<ExteriorPainting />} />
           <Route path="/drywall" element={<Drywall />} />
           <Route path="/cleaning" element={<Cleaning />} />
           <Route path="/home-services" element={<HomeServices />} />

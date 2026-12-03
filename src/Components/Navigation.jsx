@@ -11,7 +11,7 @@ export const Navigation = () => {
   const location = useLocation();
   const isPaintingPage = location.pathname !== '/';
   const estimateTarget = location.pathname === '/' ? '#hero-estimate' :
-    (['/painting', '/drywall', '/cleaning', '/home-services'].includes(location.pathname) || location.pathname.startsWith('/service-area/')) ? '#contact' : '/#hero-estimate';
+    (['/painting', '/drywall', '/cleaning', '/home-services'].includes(location.pathname) || location.pathname.startsWith('/service-area/') || /^\/(interior|exterior)-painting(?:\/|$)/.test(location.pathname)) ? '#contact' : '/#hero-estimate';
 
   // useEffect(() => {
   //   // Scroll to top whenever the route changes
@@ -76,7 +76,6 @@ export const Navigation = () => {
         </ul>
       </li>
 
-      <li><a href="/#gallery">Gallery</a></li>
       <li><a href="/#reviews">Reviews</a></li>
     </ul>
 
