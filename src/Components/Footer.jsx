@@ -27,7 +27,6 @@ export const Footer = () => {
           <h3>Sitemap</h3>
           <a href="/#home">Home</a>
           <a href="/#services">Services</a>
-          <a href="/#gallery">Gallery</a>
           <a href="/#reviews">Reviews</a>
           <a href="/#contact">Contact</a>
         </div>
