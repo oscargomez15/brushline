@@ -20,7 +20,7 @@ export function PaintingService({ kind }) {
   const title = city ? `${service.label} Painter in ${city}, FL` : `${service.label} Painting in Southwest Florida`;
   return <div className="painting-service-page painting-funnel-page">
     <section className="service-area-hero">
-      <img className="service-area-hero-bg" src={service.image} alt="" width="800" height="1422" fetchPriority="high" />
+      <img className="service-area-hero-bg" src={service.image} srcSet={service.imageSrcSet} sizes="100vw" alt="" width={service.imageWidth} height={service.imageHeight} fetchPriority="high" />
       <div className="service-area-hero-overlay" />
       <div className="service-area-hero-container"><div className="service-area-hero-copy">
         <nav className="painting-breadcrumb" aria-label="Breadcrumb"><Link to="/painting">Painting</Link><span aria-hidden="true"> / </span>{city ? <><Link to={`/${kind}-painting`}>{service.label} Painting</Link><span aria-hidden="true"> / </span><span>{city}</span></> : <span>{service.label} Painting</span>}</nav>

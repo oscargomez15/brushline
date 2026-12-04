@@ -1,6 +1,7 @@
 const paintingServices = {
   interior: {
-    label: 'Interior', image: '/images/services/paint-interior.webp',
+    label: 'Interior', image: '/images/services/interior-painting-project-800.webp',
+    imageSrcSet: '/images/services/interior-painting-project-480.webp 480w, /images/services/interior-painting-project-800.webp 800w', imageWidth: 800, imageHeight: 560,
     description: 'Refresh walls, ceilings, trim, and accent walls with careful preparation, clean edges, and a finish that suits your home.',
     items: ['Walls & ceilings', 'Trim, baseboards & crown molding', 'Doors & door frames', 'Window frames & sills', 'Cabinet & built-in refinishing', 'Closets & pantry interiors', 'Accent walls & color blocking', 'Popcorn and texture removal & repainting'],
     preparation: 'We discuss the rooms and surfaces you want painted, protect floors and furnishings, and identify patching, sanding, and priming needs before painting begins.',
@@ -12,7 +13,8 @@ const paintingServices = {
     ]
   },
   exterior: {
-    label: 'Exterior', image: '/images/services/exterior.webp',
+    label: 'Exterior', image: '/images/services/exterior-painting-project-1200.webp',
+    imageSrcSet: '/images/services/exterior-painting-project-480.webp 480w, /images/services/exterior-painting-project-800.webp 800w, /images/services/exterior-painting-project-1200.webp 1200w', imageWidth: 1200, imageHeight: 822,
     description: 'Refresh your home’s exterior with thorough surface preparation, weather-appropriate coatings, and attention to the details that shape its curb appeal.',
     items: ['Siding: vinyl, wood, fiber cement & stucco', 'Fascia, soffits & eaves', 'Trim, shutters & window casings', 'Decks, patios & fences: painting or staining', 'Garage doors & carports', 'Porches & railings', 'Stucco & brick painting', 'Pressure washing & surface preparation'],
     preparation: 'We inspect the surfaces, discuss washing and repairs, and identify loose coatings and areas that need priming. We also plan protection for nearby plants, walkways, and windows.',

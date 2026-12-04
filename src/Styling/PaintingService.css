@@ -8,6 +8,4 @@
 .painting-service-scope li::marker{color:#a66b08}
 .painting-service-scope .service-hero-estimate{display:inline-flex}
 .painting-service-process{display:grid;grid-template-columns:1fr 1fr;gap:40px;background:#f5f7fa;border-radius:24px}
-.painting-card-content .painting-learn-more{display:inline-flex;align-items:center;justify-content:center;margin-top:20px;padding:13px 24px;border-radius:10px;background:#ffbd4a;color:#172338;font-weight:700;text-decoration:none}
-.painting-learn-more:focus-visible{outline:3px solid #172338;outline-offset:4px}
 @media(max-width:640px){.painting-service-scope,.painting-service-process{padding:36px 20px}.painting-service-scope ul,.painting-service-process{grid-template-columns:1fr}.painting-service-process{gap:20px}.painting-breadcrumb{font-size:.8rem}}

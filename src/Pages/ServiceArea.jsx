@@ -10,7 +10,7 @@ import { WhyUs } from '../Components/WhyUs';
 import '../Styling/ServiceArea.css';
 
 const ServiceArea = () => {
-        const services = Object.entries(paintingServices).map(([kind, service]) => ({ src: service.image, title: service.label + ' Painting', description: service.description, href: '/' + kind + '-painting' }));
+        const services = Object.entries(paintingServices).map(([kind, service]) => ({ src: service.image, srcSet: service.imageSrcSet, width: service.imageWidth, height: service.imageHeight, title: service.label + ' Painting', description: service.description, href: '/' + kind + '-painting' }));
   const { citySlug } = useParams();
   const cityData = serviceAreaData[citySlug];
 

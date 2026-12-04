@@ -3,7 +3,7 @@ import "../Styling/PaintingService.css";
 import { useState } from "react";
 import { FaCheck } from "react-icons/fa";
 
-export const PaintingCard = ({ src, title, items = [], description, href }) => {
+export const PaintingCard = ({ src, srcSet, width = 800, height = 1422, title, items = [], description, href }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleItems = expanded ? items : items.slice(0, 4);
 
@@ -12,7 +12,7 @@ export const PaintingCard = ({ src, title, items = [], description, href }) => {
       className="painting-card-modern"
     >
       <div className="painting-video-wrap">
-        <img src={src} alt={title} loading="lazy" decoding="async" width="800" height="1422" className="painting-video" />
+        <img src={src} srcSet={srcSet} sizes="(max-width: 700px) 90vw, 520px" alt={title} loading="lazy" decoding="async" width={width} height={height} className="painting-video" />
 
         <div className="painting-video-overlay"></div>
       </div>

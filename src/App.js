@@ -1,7 +1,7 @@
 import CrmDialogHost from "./Components/CrmDialog";
 import "./App.css";
 import { useEffect, lazy, Suspense } from "react";
-import FindPageSkeleton from "./Components/FindPageSkeleton";
+import RouteLoading from "./Components/RouteLoading";
 import { Routes, Route, useNavigate, Navigate, useLocation } from "react-router-dom";
 import netlifyIdentity from "netlify-identity-widget";
 import ScrollToTop from "./Components/ScrollToTop";
@@ -115,7 +115,7 @@ function App() {
       <CrmDialogHost />
       <WebsiteAnalytics />
 
-      <Suspense fallback={<FindPageSkeleton title="Page" />}>
+      <Suspense fallback={<RouteLoading />}>
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/login" element={<Login />} />

@@ -1,4 +1,5 @@
 import React from "react";
+import "../Styling/PublicButtons.css";
 import { Outlet } from "react-router-dom";
 import { Navigation } from "../Components/Navigation";
 import { Footer } from "../Components/Footer";

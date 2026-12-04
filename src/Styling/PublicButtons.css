@@ -1,0 +1,15 @@
+/* Public calls to action share the site's gold / navy palette. */
+.public-site :is(.service-hero-estimate,.painting-learn-more,.primary-btn,.cta-primary-btn,.paint-showcase-btn,.painting-color-help a){display:inline-flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;min-height:50px;padding:14px 24px;border:1px solid transparent;border-radius:12px;background:#ffb84d;color:#071533;font-size:15px;font-weight:700;line-height:1.4;text-align:center;text-decoration:none;cursor:pointer}
+.public-site :is(.service-hero-call,.secondary-btn,.cta-secondary-btn){display:inline-flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;min-height:50px;padding:14px 24px;border-radius:12px;font-size:15px;font-weight:700;line-height:1.4;text-decoration:none}
+.public-site :is(button,.service-hero-estimate,.service-hero-call,.painting-learn-more,.primary-btn,.secondary-btn,.cta-primary-btn,.cta-secondary-btn,.paint-showcase-btn,.painting-color-help a){transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease}
+@media(hover:hover){
+ .public-site :is(.service-hero-estimate,.painting-learn-more,.primary-btn,.cta-primary-btn,.paint-showcase-btn,.painting-color-help a):hover{background:#ffc66e;color:#071533;transform:translateY(-2px);box-shadow:0 6px 16px #07153326}
+ .public-site :is(button:not(:disabled),.service-hero-call,.secondary-btn,.cta-secondary-btn):hover{transform:translateY(-2px)}
+}
+.public-site :is(button:not(:disabled),.service-hero-estimate,.service-hero-call,.painting-learn-more,.primary-btn,.secondary-btn,.cta-primary-btn,.cta-secondary-btn,.paint-showcase-btn,.painting-color-help a):active{transform:translateY(1px) scale(.98);box-shadow:none}
+.public-site :is(button,a):focus-visible{outline:3px solid #b2720d;outline-offset:4px}
+.public-site button:disabled{cursor:not-allowed;transform:none;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.public-site :is(button,.service-hero-estimate,.service-hero-call,.painting-learn-more,.primary-btn,.secondary-btn,.cta-primary-btn,.cta-secondary-btn,.paint-showcase-btn,.painting-color-help a){transition:none!important;transform:none!important}}
+
+.public-site .painting-funnel-page .painting-color-help a{background:#ffb84d;color:#071533;border-radius:12px;min-height:50px;padding:14px 24px;font-size:15px}
+@media(hover:hover){.public-site .painting-funnel-page .painting-color-help a:hover{background:#ffc66e;color:#071533}}

@@ -55,7 +55,7 @@ import { ServiceAreaSection } from './ServiceAreaSection.jsx';
 
 export const Painting = () => {
 
-    const services = Object.entries(paintingServices).map(([kind, service]) => ({ src: service.image, title: service.label + ' Painting', description: service.description, href: '/' + kind + '-painting' }));
+    const services = Object.entries(paintingServices).map(([kind, service]) => ({ src: service.image, srcSet: service.imageSrcSet, width: service.imageWidth, height: service.imageHeight, title: service.label + ' Painting', description: service.description, href: '/' + kind + '-painting' }));
 
     const generalQuestions = [
         {

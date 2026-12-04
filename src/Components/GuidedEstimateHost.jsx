@@ -1,3 +1,4 @@
+import PublicLoading from './PublicLoading';
 import {lazy, Suspense, useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useLocation} from 'react-router-dom';
@@ -55,5 +56,5 @@ export default function GuidedEstimateHost(){
     }
   };
 
-  return open && enabled ? createPortal(<Suspense fallback={<div role="status" className="calendar-panel">Loading estimate form…</div>}><EstimateRequestModal initialService={isServiceArea || isPaintingDetail ? 'painting' : serviceRoutes[pathname] || ''} onClose={() => setOpen(false)} onRequest={handleContactSubmit} onConfirmed={result => {trackPixelLead();setContactStatus({type:'success',message:'Your free estimate is booked for ' + result.preferredAppointment + '. We’ve saved your appointment and will send your confirmation details.'});}} submitting={submitting} status={contactStatus}/></Suspense>,document.body):null;
+  return open && enabled ? createPortal(<Suspense fallback={<PublicLoading label="Loading estimate form…" />}><EstimateRequestModal initialService={isServiceArea || isPaintingDetail ? 'painting' : serviceRoutes[pathname] || ''} onClose={() => setOpen(false)} onRequest={handleContactSubmit} onConfirmed={result => {trackPixelLead();setContactStatus({type:'success',message:'Your free estimate is booked for ' + result.preferredAppointment + '. We’ve saved your appointment and will send your confirmation details.'});}} submitting={submitting} status={contactStatus}/></Suspense>,document.body):null;
 }

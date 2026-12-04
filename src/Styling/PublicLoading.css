@@ -1,0 +1,4 @@
+.public-loading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:35vh;padding:32px 20px;color:#172338;background:#f5f7fa;font:500 16px/1.5 system-ui,sans-serif}
+.public-loading-indicator{width:18px;height:18px;border:2px solid #d6dce5;border-top-color:#a86a06;border-radius:50%;animation:public-loading-turn .8s linear infinite}
+@keyframes public-loading-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.public-loading-indicator{animation:none}}
