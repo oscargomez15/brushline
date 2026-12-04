@@ -1,95 +1,68 @@
 import React from 'react';
-import '../Styling/Footer.css';
-import mascotLogo from '../Assets/logo/brushline-logo-white-letters.webp';
-import { Link } from 'react-router-dom';
-import { FaInstagram, FaPhone, FaTiktok, FaArrowRight } from 'react-icons/fa';
+import { Link, useLocation } from 'react-router-dom';
+import { Phone, MessageSquare, Mail, MapPin, Clock, ArrowRight } from 'lucide-react';
+import { FaInstagram, FaTiktok } from 'react-icons/fa';
 import { AiOutlineFacebook } from 'react-icons/ai';
-import { IoLogoGoogle, IoMdMail } from 'react-icons/io';
+import { IoLogoGoogle } from 'react-icons/io';
+import mascotLogo from '../Assets/logo/brushline-logo-white-letters.webp';
+import '../Styling/Footer.css';
+
+const services = [
+  ['/interior-painting', 'Interior Painting'],
+  ['/exterior-painting', 'Exterior Painting'],
+  ['/painting', 'All Painting Services'],
+  ['/drywall', 'Drywall Repair'],
+  ['/home-services', 'Home Repairs & Assembly'],
+  ['/cleaning', 'House Cleaning'],
+];
+const cities = [
+  ['cape-coral', 'Cape Coral'], ['fort-myers', 'Fort Myers'],
+  ['estero', 'Estero'], ['bonita-springs', 'Bonita Springs'], ['naples', 'Naples'],
+];
+const socials = [
+  ['https://www.facebook.com/BrushlineServices/', 'Facebook', AiOutlineFacebook],
+  ['https://maps.app.goo.gl/nScSNDEyUSUgrR8q9', 'Google Business Profile', IoLogoGoogle],
+  ['https://www.tiktok.com/@brushlinepainting', 'TikTok', FaTiktok],
+  ['https://www.instagram.com/brushlinefl/', 'Instagram', FaInstagram],
+];
+function trackCall() {
+  if (window.gtag) window.gtag('event', 'conversion', { send_to: 'AW-11511949240/WVoxCLH_9fYaELjPqfEq' });
+}
 
 export const Footer = () => {
+  const { pathname } = useLocation();
+  const estimateHref = /^\/(?:$|painting$|drywall$|cleaning$|home-services$|service-area\/|(?:interior|exterior)-painting(?:\/|$))/.test(pathname) ? '#hero-estimate' : '/#hero-estimate';
   return (
-    <footer className="footer-modern">
-      <div className="footer-container">
-        <div className="footer-brand">
-          <img src={mascotLogo} alt="Brushline Services logo" loading="lazy" />
-
-          <p>
-            Premium painting, drywall, multiple services, and cleaning solutions for
-            homeowners and businesses across Southwest Florida.
-          </p>
-
-          <a href="/#contact" className="footer-cta">
-            Get Free Estimate <FaArrowRight />
-          </a>
-        </div>
-
-        <div className="footer-column">
-          <h3>Sitemap</h3>
-          <a href="/#home">Home</a>
-          <a href="/#services">Services</a>
-          <a href="/#reviews">Reviews</a>
-          <a href="/#contact">Contact</a>
-        </div>
-
-        <div className="footer-column">
-          <h3>Service Areas</h3>
-          <Link to="/service-area/fort-myers-painter">Fort Myers</Link>
-          <Link to="/service-area/cape-coral-painter">Cape Coral</Link>
-          <Link to="/service-area/estero-painter">Estero</Link>
-          <Link to="/service-area/naples-painter">Naples</Link>
-          <Link to="/service-area/bonita-springs-painter">Bonita Springs</Link>
-        </div>
-
-        <div className="footer-column footer-contact">
-          <h3>Contact</h3>
-
-          <a
-            href="tel:+12397773713"
-            onClick={() => {
-              if (window.gtag) {
-                window.gtag('event', 'conversion', {
-                  send_to: 'AW-11511949240/WVoxCLH_9fYaELjPqfEq',
-                });
-              }
-            }}
-          >
-            <FaPhone /> (239) 777-3713
-          </a>
-
-          <a href="mailto:contact@brushlineservices.com">
-            <IoMdMail /> contact@brushlineservices.com
-          </a>
-
-          <div className="footer-hours">
-            <h3>Business Hours</h3>
-            <p>8:00 AM - 6:00 PM</p>
-          </div>
-
-          <div className="footer-socials">
-            <a href="https://www.facebook.com/BrushlineServices/" target="_blank" rel="noreferrer" aria-label="Facebook">
-              <AiOutlineFacebook />
-            </a>
-            <a href="https://maps.app.goo.gl/nScSNDEyUSUgrR8q9" target="_blank" rel="noreferrer" aria-label="Google">
-              <IoLogoGoogle />
-            </a>
-            <a href="https://www.tiktok.com/@brushlinepainting" target="_blank" rel="noreferrer" aria-label="TikTok">
-              <FaTiktok />
-            </a>
-            <a href="https://www.instagram.com/brushlinefl/" target="_blank" rel="noreferrer" aria-label="Instagram">
-              <FaInstagram />
-            </a>
-          </div>
-        </div>
+  <footer className="footer-modern">
+    <div className="footer-container">
+      <div className="footer-brand">
+        <Link to="/" className="footer-brand-logo" aria-label="Brushline Services home"><img src={mascotLogo} alt="Brushline Services" width="180" height="180" loading="lazy" decoding="async" /></Link>
+        <p>Painting, drywall, home services, and cleaning for homeowners and businesses across Southwest Florida.</p>
+        <a href={estimateHref} className="footer-estimate-badge"><span aria-hidden="true" />Local service · Free estimates<ArrowRight size={14} aria-hidden="true" /></a>
+        <div className="footer-socials" aria-label="Follow Brushline">{socials.map(([url, label, Icon]) => <a key={label} href={url} target="_blank" rel="noreferrer" aria-label={label}><Icon aria-hidden="true" /></a>)}</div>
       </div>
-
-      <div className="footer-bottom">
-        <p>© Copyright {new Date().getFullYear()}. Brushline LLC. All Rights Reserved.</p>
-        <p>
-          <Link to="/privacy">Privacy Policy</Link>
-          {" · "}
-          <Link to="/accessibility">Accessibility</Link>
-        </p>
-      </div>
-    </footer>
+      <nav className="footer-column" aria-labelledby="footer-services-heading">
+        <h2 id="footer-services-heading">Services</h2>
+        <ul>{services.map(([url, label]) => <li key={url}><Link to={url}>{label}</Link></li>)}</ul>
+      </nav>
+      <nav className="footer-column footer-areas" aria-labelledby="footer-areas-heading">
+        <h2 id="footer-areas-heading">Areas we serve</h2>
+        <ul>{cities.map(([slug, city]) => <li key={slug}><Link to={'/service-area/' + slug + '-painter'}>{city}</Link></li>)}</ul>
+        <p>Serving homes and businesses throughout these Southwest Florida communities. Contact us to discuss your project and location.</p>
+      </nav>
+      <section className="footer-column footer-contact" aria-labelledby="footer-contact-heading">
+        <h2 id="footer-contact-heading">Get in touch</h2>
+        <a className="footer-contact-row" href="tel:+12397773713" onClick={trackCall}><span className="footer-contact-icon"><Phone size={18} aria-hidden="true" /></span><span><span className="footer-detail-label">Call</span><strong>(239) 777-3713</strong></span></a>
+        <a className="footer-contact-row" href="sms:+12397773713"><span className="footer-contact-icon"><MessageSquare size={18} aria-hidden="true" /></span><span><span className="footer-detail-label">Text</span><strong>(239) 777-3713</strong></span></a>
+        <a className="footer-contact-row" href="mailto:contact@brushlineservices.com"><span className="footer-contact-icon"><Mail size={18} aria-hidden="true" /></span><span><span className="footer-detail-label">Email</span><strong>contact@brushlineservices.com</strong></span></a>
+        <div className="footer-contact-row"><span className="footer-contact-icon"><MapPin size={18} aria-hidden="true" /></span><span><span className="footer-detail-label">Proudly serving</span><strong>Southwest Florida</strong></span></div>
+        <div className="footer-contact-row footer-hours"><span className="footer-contact-icon"><Clock size={18} aria-hidden="true" /></span><span><span className="footer-detail-label">Business hours</span><p>8:00 AM – 6:00 PM</p></span></div>
+      </section>
+    </div>
+    <div className="footer-bottom">
+      <p>© {new Date().getFullYear()} Brushline LLC. All rights reserved. Serving Southwest Florida.</p>
+      <div><Link to="/privacy">Privacy Policy</Link><span aria-hidden="true">·</span><Link to="/accessibility">Accessibility</Link><span aria-hidden="true">·</span><a href={estimateHref}>Free Estimates</a></div>
+    </div>
+  </footer>
   );
 };
