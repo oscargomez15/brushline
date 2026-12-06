@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import reviews from '../Components/paintingReviews.json';
 import '../Styling/Reviews.css';
-import '../Styling/ReviewsOwner.css';
 import { FaGoogle, FaStar } from 'react-icons/fa';
 import AutoCarousel from '../Components/AutoCarousel';
 import GoogleReviewLink from '../Components/GoogleReviewLink';
@@ -13,7 +12,6 @@ export const Reviews = ({ carousel = false }) => {
   return (
     <section className="reviews-section" id="reviews">
       <div className="reviews-container">
-        <div className="reviews-owner-intro">
         <div className="reviews-header">
           <span>Customer Reviews</span>
           <h2>Trusted By Homeowners Across Southwest Florida</h2>
@@ -23,8 +21,6 @@ export const Reviews = ({ carousel = false }) => {
           </p>
         </div>
 
-        <img className="reviews-owner-cutout" src="/images/brushline-owner-cutout.webp" alt="Oscar, owner of Brushline Services" width="480" height="730" loading="lazy" decoding="async" />
-        </div>
         <div className={carousel ? "reviews-carousel-layout" : "reviews-layout"}>
           <div className="reviews-summary-card">
             <div className="google-badge">
