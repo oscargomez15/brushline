@@ -88,6 +88,9 @@ export default function InvoiceEditor() {
   const [err, setErr] = useState("");
   const [confirmation, setConfirmation] = useState(null);
   const [sending, setSending] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [progressPercent, setProgressPercent] = useState('25');
+  const [progressError, setProgressError] = useState('');
   const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -133,7 +136,7 @@ export default function InvoiceEditor() {
   }
 };
 
-  const handleSendInvoice = async () => {
+  const handleSendInvoice = async (paymentType = "balance") => {
 try {
     setSending(true);
     setErr("");
@@ -152,16 +155,18 @@ try {
         "Content-Type": "application/json",
         Authorization: `Bearer ${jwt}`,
     },
-    body: JSON.stringify({ invoiceId: id }),
+    body: JSON.stringify({ invoiceId: id, paymentType, ...(paymentType === "progress" ? { percentage: progressPercent, expectedTotal: invoice.grandTotal, expectedPaid: invoice.depositPaid || 0 } : {}) }),
     });
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || "Failed to send invoice");
 
-    setConfirmation({ title: "Invoice sent", message: `Your invoice and PDF were sent to ${data.sentTo}.` });
-    setInvoice((prev) => ({ ...prev, status: prev.status === "draft" ? "sent" : prev.status, sentAt: new Date().toISOString() }));
+    setProgressOpen(false);
+    setConfirmation({ title: paymentType === "progress" ? "Progress Payment sent" : "Invoice sent", message: `Your payment request and invoice PDF were sent to ${data.sentTo}.` });
+    setInvoice((prev) => ({ ...prev, progressPayment: data.progressPayment || null, status: prev.status === "draft" ? "sent" : prev.status, sentAt: new Date().toISOString() }));
 } catch (e) {
     setErr(e.message || "Failed to send invoice");
+    setProgressError(e.message || "Failed to send payment request");
 } finally {
     setSending(false);
 }
@@ -1149,6 +1154,7 @@ const previewUrl = invoice?.id
           </div>
 
           <div className="invoice-toolbar-actions">
+<button className="btn" onClick={() => { setProgressError(''); setProgressOpen(true); }} disabled={sending || !id || balanceDue <= 0}>Request Progress Payment</button>
             <button
             className="btn"
             onClick={handleDownloadPdf}
@@ -1162,7 +1168,7 @@ const previewUrl = invoice?.id
             >
             Preview Invoice
             </button>
-            <button className="btn primary" onClick={handleSendInvoice} disabled={sending || !id}>
+            <button className="btn primary" onClick={() => handleSendInvoice("balance")} disabled={sending || !id}>
               {sending ? "Sending..." : "Send Invoice"}
             </button>
             <button className="btn success" onClick={handleSave} disabled={saving || paidWhileOpen}>
@@ -1393,6 +1399,24 @@ const previewUrl = invoice?.id
 
           </div>
         </div>
+        {progressOpen && <CrmModal label="Request progress payment" onDismiss={() => !sending && setProgressOpen(false)}>
+          <div className="payment-dialog">
+            <div className="payment-dialog-head"><h2>Request Progress Payment</h2></div>
+            <div className="payment-dialog-body">
+              <p>Request a percentage of the saved invoice total. Save any invoice changes before sending.</p>
+              <p>Invoice total: <strong>{fmtMoney(invoice.grandTotal)}</strong> · Remaining balance: <strong>{fmtMoney(balanceDue)}</strong></p>
+              <label htmlFor="progress-percentage">Percentage of invoice total</label>
+              <input id="progress-percentage" type="number" min="0.01" max="100" step="0.01" value={progressPercent} onChange={e => setProgressPercent(e.target.value)} disabled={sending} />
+              <p>Progress payment requested: <strong>{fmtMoney(Math.round(Number(invoice.grandTotal) * Number(progressPercent)) / 100)}</strong></p>
+              <p>This is an additional payment, not a cumulative percentage. The email will be titled “Progress Payment from Brushline Services.” A new request replaces the current requested amount. Sending a regular invoice requests the full remaining balance again.</p>
+              {progressError && <p role="alert">{progressError}</p>}
+            </div>
+            <div className="payment-dialog-actions">
+              <button className="btn" disabled={sending} onClick={() => setProgressOpen(false)}>Cancel</button>
+              <button className="btn primary" disabled={sending || !(Number(progressPercent) > 0 && Number(progressPercent) <= 100) || Math.round(Number(invoice.grandTotal) * Number(progressPercent)) > Math.round(balanceDue * 100)} onClick={() => handleSendInvoice('progress')}>{sending ? 'Sending…' : 'Email Progress Payment'}</button>
+            </div>
+          </div>
+        </CrmModal>}
         {paymentOpen ? (
           <CrmModal label="Record payment" className="payment-backdrop" onMouseDown={closePaymentModal}>
             <div className="payment-dialog" role="dialog" aria-modal="true" aria-labelledby="record-payment-title" onMouseDown={(e) => e.stopPropagation()}>
@@ -1485,6 +1509,7 @@ const previewUrl = invoice?.id
             id={id}
             title="Collect with Tap to Pay"
             subtitle={`${invoice.invoiceNumber || "Invoice"} · ${invoice.clientName || "Customer"}`}
+            initialAmount={invoice.progressPayment ? Math.max(0, Math.min(balanceDue, (invoice.progressPayment.targetPaidCents - Math.round(Number(invoice.depositPaid || 0) * 100)) / 100)) : undefined}
             balance={balanceDue}
             onClose={() => {
               setTapOpen(false);

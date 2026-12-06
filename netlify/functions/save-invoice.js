@@ -223,6 +223,8 @@ exports.handler = async (event, context) => {
       grandTotal,
       depositPaid,
       balanceDue,
+      progressPayment: existing?.progressPayment || null,
+      payments: existing?.payments || [],
     };
 
     await invoicesStore.setJSON(id, invoice);

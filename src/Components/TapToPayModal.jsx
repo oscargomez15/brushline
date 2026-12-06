@@ -41,9 +41,9 @@ async function callTapLink(body) {
  * "Collect with Tap to Pay": shows the amount, the card fee the customer pays and the total, then opens the Whop app
  * on the Tap to Pay screen. kind "invoice" takes an editable amount (≤ balance); kind "quote" charges the deposit.
  */
-export default function TapToPayModal({ kind, id, title, subtitle, balance, onClose }) {
+export default function TapToPayModal({ kind, id, title, subtitle, balance, initialAmount, onClose }) {
   const editable = kind === "invoice";
-  const [amount, setAmount] = useState(editable ? Number(balance || 0).toFixed(2) : "");
+  const [amount, setAmount] = useState(editable ? Number(initialAmount ?? balance ?? 0).toFixed(2) : "");
   const [deposit, setDeposit] = useState(null);
   const [loading, setLoading] = useState(!editable);
   const [opening, setOpening] = useState(false);

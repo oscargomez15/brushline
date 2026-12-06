@@ -1,5 +1,5 @@
 const { trackEmail } = require("./_customer-activity");
-const { strongStore, updateWithEtag } = require("./_blob-update");
+const { strongStore, updateWithEtag, setJSONIf } = require("./_blob-update");
 const { Resend } = require("resend");
 const { buildInvoicePdfBase64 } = require("./_invoice-pdf");
 function safeStr(v) {
@@ -39,6 +39,7 @@ function buildInvoiceEmailHtml({
   invoiceUrl,
   invoiceNumber,
   dueDate,
+  progressPayment,
 }) {
   const safe = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (m) => ({
@@ -75,20 +76,21 @@ function buildInvoiceEmailHtml({
       <!-- EYEBROW -->
       <div style="padding:16px 20px;border-bottom:1px solid rgba(15,23,42,.08);background:#ffffff;">
         <div style="font-size:14px;font-weight:800;color:#6b7280;letter-spacing:.02em;">
-          Invoice Ready
+          ${progressPayment ? "Progress Payment Request" : "Invoice Ready"}
         </div>
       </div>
 
       <!-- MAIN BODY -->
       <div style="padding:22px 20px;">
         <h1 style="margin:0 0 10px;font-size:20px;line-height:1.25;letter-spacing:-.02em;color:#0f172a;">
-          Hi ${safe(customerName || "there")}, your invoice is ready
+          Hi ${safe(customerName || "there")}, ${progressPayment ? "your progress payment is requested" : "your invoice is ready"}
         </h1>
 
         <p style="margin:0 0 22px;font-size:16px;line-height:1.65;color:#4b5563;">
           Thank you for choosing ${safe(companyName || "Brushline Services")}. You can review your invoice online using the button below.
         </p>
 
+        ${progressPayment ? `<p><strong>Progress Payment (${safe(progressPayment.percentage)}% of invoice total): ${money(progressPayment.amountCents / 100)}</strong></p><p>This is a partial payment toward your job. The full invoice balance is shown below.</p>` : ''}
         <!-- SUMMARY CARD -->
         <div style="background:#f8fafc;border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:18px 16px;margin:0 0 22px;">
 
@@ -147,7 +149,7 @@ function buildInvoiceEmailHtml({
           <a
             href="${safe(invoiceUrl)}"
             style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:800;font-size:14px;line-height:1.4;padding:12px 16px;border-radius:12px;">
-            View Invoice
+            ${progressPayment ? 'View Progress Payment' : 'View Invoice'}
           </a>
         </div>
 
@@ -212,7 +214,8 @@ exports.handler = async (event, context) => {
     }
 
     const invoicesStore = strongStore("invoices", siteID, token);
-    const invoice = await invoicesStore.get(invoiceId, { type: "json" });
+    const stored = await invoicesStore.getWithMetadata(invoiceId, { type: "json" });
+    let invoice = stored?.data;
 
     if (!invoice) {
       return json(404, { error: "Invoice not found" });
@@ -235,14 +238,28 @@ exports.handler = async (event, context) => {
       return json(500, { error: "Missing public invoice base URL" });
     }
 
+    const isProgress = body.paymentType === 'progress';
+    if (body.paymentType && !['progress', 'balance'].includes(body.paymentType)) return json(400, { error: 'Invalid payment request type' });
+    let progressPayment = null;
+    if (isProgress) {
+      if (Number(body.expectedTotal) !== Number(invoice.grandTotal) || Number(body.expectedPaid) !== Number(invoice.depositPaid || 0)) return json(409, { error: 'Invoice totals changed. Reload before requesting payment.' });
+      try { progressPayment = require('../../src/utils/progressPayment').createProgressPayment(invoice, body.percentage); }
+      catch (error) { return json(400, { error: error.message }); }
+    }
+    // Persist the amount before emailing its payment link. CAS preserves concurrent payments.
+    if (isProgress || invoice.progressPayment) {
+      invoice = { ...invoice, progressPayment, status: invoice.status === 'draft' ? 'sent' : invoice.status };
+      const claim = await setJSONIf(invoicesStore, invoiceId, invoice, { onlyIfMatch: stored.etag });
+      if (!claim.modified) return json(409, { error: 'Invoice changed. Reload before requesting payment.' });
+    }
     const invoiceUrl = `${base.replace(/\/$/, "")}/${encodeURIComponent(invoice.id)}?t=${encodeURIComponent(invoice.viewToken)}`;
 
-    const subject = `Invoice ${safeStr(invoice.invoiceNumber) || invoice.id} from ${safeStr(invoice.companyName) || "Brushline Services"}`;
+    const subject = `${isProgress ? "Progress Payment" : `Invoice ${safeStr(invoice.invoiceNumber) || invoice.id}`} from ${safeStr(invoice.companyName) || "Brushline Services"}`;
 
     const text = [
       `Hi ${safeStr(invoice.clientName) || "there"},`,
       ``,
-      `Your invoice is ready.`,
+      isProgress ? `Progress Payment requested: ${progressPayment.percentage}% of the invoice total — ${fmtMoney(progressPayment.amountCents / 100)}.` : `Your invoice is ready.`,
       `Invoice #: ${safeStr(invoice.invoiceNumber) || invoice.id}`,
       `Total: ${fmtMoney(invoice.grandTotal)}`,
       `Balance Due: ${fmtMoney(invoice.balanceDue)}`,
@@ -256,6 +273,7 @@ exports.handler = async (event, context) => {
     ].join("\n");
 
     const html = buildInvoiceEmailHtml({
+      progressPayment,
       companyName: invoice.companyName || "Brushline Services",
       customerName: invoice.clientName || "there",
       address: invoice.projectAddress || "",
@@ -272,7 +290,7 @@ exports.handler = async (event, context) => {
     const invoiceFileNumber = safeStr(invoice.invoiceNumber || invoice.id)
       .replace(/[^a-zA-Z0-9_-]+/g, "-");
 
-    const resend = trackEmail(new Resend(apiKey), { customerId: invoice.customerId, documentId: invoice.id, documentType: "invoice", title: "Invoice email" });
+    const resend = trackEmail(new Resend(apiKey), { customerId: invoice.customerId, documentId: invoice.id, documentType: "invoice", title: isProgress ? "Progress Payment email" : "Invoice email" });
 
     const emailResult = await resend.emails.send({
       to,
@@ -325,7 +343,7 @@ exports.handler = async (event, context) => {
         : null
     );
 
-    return json(200, { ok: true, sentTo: to, pdfAttached: true });
+    return json(200, { ok: true, sentTo: to, pdfAttached: true, progressPayment });
   } catch (err) {
     console.error("send-invoice-email crashed:", err);
     return json(500, {

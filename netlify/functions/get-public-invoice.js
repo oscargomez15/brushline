@@ -62,6 +62,8 @@ exports.handler = async (event) => {
       grandTotal: invoice.grandTotal || 0,
       depositPaid: invoice.depositPaid || 0,
       balanceDue: invoice.balanceDue || 0,
+      progressPayment: invoice.progressPayment || null,
+      paymentDue: require('../../src/utils/progressPayment').progressPaymentDue(invoice) / 100,
       notes: invoice.notes || "",
       terms: invoice.terms || "",
       linkedQuoteId: invoice.linkedQuoteId || "",

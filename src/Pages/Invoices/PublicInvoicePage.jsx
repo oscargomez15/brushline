@@ -284,6 +284,7 @@ export default function PublicInvoicePage() {
 
             <div className="bill-card">
               <div className="section-kicker">Invoice Summary</div>
+              {invoice.progressPayment && <p><strong>{invoice.paymentDue > 0 ? 'Progress Payment requested' : 'Progress Payment received'}: {fmtMoney(invoice.paymentDue > 0 ? invoice.paymentDue : invoice.progressPayment.amountCents / 100)}</strong><br />{invoice.progressPayment.percentage}% of the invoice total. This is a partial payment toward your job; the full remaining balance is shown below.</p>}
               <div className="summary-list">
                 <div className="summary-row">
                   <span>Total</span>
