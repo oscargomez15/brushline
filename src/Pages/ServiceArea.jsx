@@ -43,7 +43,7 @@ const ServiceArea = () => {
       <span>{cityData.headline}</span>
     </motion.h1>
 
-      <p>{cityData.description}</p>
+      <p>Our house painters in {cityData.city} provide interior painting, exterior repainting, and cabinet painting for homes and businesses. From walls and ceilings to stucco and trim, we focus on careful preparation, clean finishes, and clear communication.</p>
 
       <ServiceHeroActions />
     </div>

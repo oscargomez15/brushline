@@ -1,5 +1,6 @@
 const paintingServices = {
   interior: {
+    heroDescription: 'Our interior painters refresh walls, ceilings, doors, and trim with careful preparation and clean edges. From a single room to whole-home interior house painting, we protect your space and keep the work area tidy.',
     label: 'Interior', image: '/images/services/interior-painting-project-800.webp',
     imageSrcSet: '/images/services/interior-painting-project-480.webp 480w, /images/services/interior-painting-project-800.webp 800w', imageWidth: 800, imageHeight: 560,
     description: 'Refresh walls, ceilings, trim, and accent walls with careful preparation, clean edges, and a finish that suits your home.',
@@ -13,6 +14,7 @@ const paintingServices = {
     ]
   },
   exterior: {
+    heroDescription: 'Our exterior painters handle house painting and repainting for stucco, siding, trim, and garage doors. We prepare each surface and use weather-appropriate coatings to refresh your home’s curb appeal.',
     label: 'Exterior', image: '/images/services/exterior-painting-project-1200.webp',
     imageSrcSet: '/images/services/exterior-painting-project-480.webp 480w, /images/services/exterior-painting-project-800.webp 800w, /images/services/exterior-painting-project-1200.webp 1200w', imageWidth: 1200, imageHeight: 822,
     description: 'Refresh your home’s exterior with thorough surface preparation, weather-appropriate coatings, and attention to the details that shape its curb appeal.',

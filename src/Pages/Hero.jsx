@@ -57,8 +57,8 @@ export const Hero = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1 }}
           >
-            Interior and exterior painting, drywall, and home services across
-            Southwest Florida. Clean finishes, careful preparation, and clear communication.
+            Your local house painters for interior and exterior painting across Southwest Florida.
+            We also handle drywall repairs and home services, with careful preparation and clean finishes.
           </motion.p>
 
           {/* CTA Buttons */}

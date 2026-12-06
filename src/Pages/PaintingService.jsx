@@ -26,7 +26,7 @@ export function PaintingService({ kind }) {
         <nav className="painting-breadcrumb" aria-label="Breadcrumb"><Link to="/painting">Painting</Link><span aria-hidden="true"> / </span>{city ? <><Link to={`/${kind}-painting`}>{service.label} Painting</Link><span aria-hidden="true"> / </span><span>{city}</span></> : <span>{service.label} Painting</span>}</nav>
         <span className="hero-badge">{city ? `${city}, Florida` : 'Cape Coral · Fort Myers · Estero · Bonita Springs · Naples'}</span>
         <h1 className="service-area-title">{title}</h1>
-        <p>{service.description}{city ? ` Request a free estimate for your ${kind} painting project in ${city}.` : ''}</p>
+        <p>{service.heroDescription}{city ? ` Request a free estimate for your ${kind} painting project in ${city}.` : ''}</p>
         <ServiceHeroActions />
       </div></div>
     </section>

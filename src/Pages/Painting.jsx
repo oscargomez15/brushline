@@ -251,7 +251,7 @@ const variants = {
         <section className="painting-conversion-hero" id="contact">
           <div className="painting-hero-copy"><span className="painting-eyebrow">Fort Myers · Estero · Bonita Springs · Naples</span>
             <h1>Interior &amp; exterior painting.<br/><span>A fresh finish for your home.</span></h1>
-            <p>Careful preparation, clean work, and dependable communication—from your first estimate to the final walkthrough.</p>
+            <p>Local house painters serving Southwest Florida with interior painting, exterior repainting, and cabinet painting. Careful preparation, clean work, and dependable communication—from your first estimate to the final walkthrough.</p>
             <ServiceHeroActions />
             <figure><img src={afterCape} alt="Completed Brushline exterior painting project in Cape Coral" fetchPriority="high"/><figcaption>A real Brushline exterior painting project · Cape Coral</figcaption></figure>
 
