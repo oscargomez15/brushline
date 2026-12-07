@@ -228,9 +228,14 @@ exports.handler = async (event, context) => {
       return json(404, { error: "Invoice not found" });
     }
 
-    const to = safeStr(invoice.email || invoice?.customer?.email);
+    const recipientMode = body.recipientMode || 'client';
+    if (!['client', 'other'].includes(recipientMode)) return json(400, { error: 'Choose a valid email recipient.' });
+    if (recipientMode === 'other' && body.paymentType !== 'progress') return json(400, { error: 'Alternate recipients are available for progress payment requests.' });
+    if (recipientMode === 'other' && typeof body.recipientEmail !== 'string') return json(400, { error: 'Enter a valid billing recipient email.' });
+    const alternateRecipient = recipientMode === 'other';
+    const to = alternateRecipient ? body.recipientEmail.trim() : safeStr(invoice.email || invoice?.customer?.email);
     if (!to || !isValidEmail(to)) {
-      return json(400, { error: "Invoice does not have a valid client email" });
+      return json(400, { error: alternateRecipient ? "Enter a valid billing recipient email." : "Invoice does not have a valid client email" });
     }
 
     if (!invoice.viewToken) {
@@ -264,7 +269,7 @@ exports.handler = async (event, context) => {
     const subject = `${isProgress ? "Progress Payment" : `Invoice ${safeStr(invoice.invoiceNumber) || invoice.id}`} from ${safeStr(invoice.companyName) || "Brushline Services"}`;
 
     const text = [
-      `Hi ${safeStr(invoice.clientName) || "there"},`,
+      `Hi ${alternateRecipient ? "there" : safeStr(invoice.clientName) || "there"},`,
       ``,
       isProgress ? `Progress Payment requested: ${progressPayment.percentage}% of the invoice total — ${fmtMoney(progressPayment.amountCents / 100)}.` : `Your invoice is ready.`,
       `Invoice #: ${safeStr(invoice.invoiceNumber) || invoice.id}`,
@@ -282,7 +287,7 @@ exports.handler = async (event, context) => {
     const html = buildInvoiceEmailHtml({
       progressPayment,
       companyName: invoice.companyName || "Brushline Services",
-      customerName: invoice.clientName || "there",
+      customerName: alternateRecipient ? "there" : invoice.clientName || "there",
       address: invoice.projectAddress || "",
       total: invoice.grandTotal || 0,
       balanceDue: invoice.balanceDue || 0,

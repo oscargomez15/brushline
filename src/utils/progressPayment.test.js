@@ -70,6 +70,32 @@ test('requires staff authorization', async () => {
   expect((await handler(request(), {})).statusCode).toBe(401);
   expect(send).not.toHaveBeenCalled();
 });
+test('alternate billing email is the sole recipient and does not change the client email', async () => {
+  invoice.clientName = 'Original Client';
+  const result = await handler(request({ recipientMode: 'other', recipientEmail: ' designer@example.com ' }), context);
+  expect(result.statusCode).toBe(200);
+  expect(JSON.parse(result.body).sentTo).toBe('designer@example.com');
+  expect(send.mock.calls[0][0].to).toBe('designer@example.com');
+  expect(send.mock.calls[0][0].cc).toBeUndefined();
+  expect(send.mock.calls[0][0].bcc).toBeUndefined();
+  expect(send.mock.calls[0][0].text).toContain('Hi there,');
+  expect(invoice.email).toBe('client@example.com');
+  expect(invoice.clientName).toBe('Original Client');
+});
+test.each(['', 'not-an-email', 'a@example.com,b@example.com', 'a@example.com\r\nBcc: b@example.com'])('rejects invalid alternate recipient %s without sending', async recipientEmail => {
+  expect((await handler(request({ recipientMode: 'other', recipientEmail }), context)).statusCode).toBe(400);
+  expect(send).not.toHaveBeenCalled();
+  expect(invoice.progressPayment).toBeUndefined();
+});
+test('explicit client selection ignores a previous alternate address', async () => {
+  await handler(request({ recipientMode: 'client', recipientEmail: 'designer@example.com' }), context);
+  expect(send.mock.calls[0][0].to).toBe('client@example.com');
+});
+test('alternate recipient works when the client has no saved email', async () => {
+  invoice.email = '';
+  expect((await handler(request({ recipientMode: 'other', recipientEmail: 'designer@example.com' }), context)).statusCode).toBe(200);
+  expect(invoice.email).toBe('');
+});
 test('regular invoice email restores full balance request', async () => {
   invoice.progressPayment = createProgressPayment(invoice, 25);
   expect((await handler(request({ paymentType: 'balance' }), context)).statusCode).toBe(200);

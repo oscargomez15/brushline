@@ -90,6 +90,8 @@ export default function InvoiceEditor() {
   const [sending, setSending] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [progressPercent, setProgressPercent] = useState('25');
+  const [progressRecipient, setProgressRecipient] = useState('client');
+  const [progressEmail, setProgressEmail] = useState('');
   const [progressError, setProgressError] = useState('');
   const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -155,7 +157,7 @@ try {
         "Content-Type": "application/json",
         Authorization: `Bearer ${jwt}`,
     },
-    body: JSON.stringify({ invoiceId: id, paymentType, ...(paymentType === "progress" ? { percentage: progressPercent, expectedTotal: invoice.grandTotal, expectedPaid: invoice.depositPaid || 0 } : {}) }),
+    body: JSON.stringify({ invoiceId: id, paymentType, ...(paymentType === "progress" ? { percentage: progressPercent, recipientMode: progressRecipient, ...(progressRecipient === 'other' ? { recipientEmail: progressEmail.trim() } : {}), expectedTotal: invoice.grandTotal, expectedPaid: invoice.depositPaid || 0 } : {}) }),
     });
 
     const data = await res.json().catch(() => ({}));
@@ -1154,7 +1156,7 @@ const previewUrl = invoice?.id
           </div>
 
           <div className="invoice-toolbar-actions">
-<button className="btn" onClick={() => { setProgressError(''); setProgressOpen(true); }} disabled={sending || !id || balanceDue <= 0}>Request Progress Payment</button>
+<button className="btn" onClick={() => { setProgressError(''); setProgressRecipient('client'); setProgressEmail(''); setProgressOpen(true); }} disabled={sending || !id || balanceDue <= 0}>Request Progress Payment</button>
             <button
             className="btn"
             onClick={handleDownloadPdf}
@@ -1405,6 +1407,12 @@ const previewUrl = invoice?.id
             <div className="payment-dialog-body">
               <p>Request a percentage of the saved invoice total. Save any invoice changes before sending.</p>
               <p>Invoice total: <strong>{fmtMoney(invoice.grandTotal)}</strong> · Remaining balance: <strong>{fmtMoney(balanceDue)}</strong></p>
+              <fieldset disabled={sending} style={{border:0,padding:0,margin:'20px 0'}}>
+                <legend style={{fontWeight:700,marginBottom:12}}>Send payment request to</legend>
+                <label style={{display:'block',marginBottom:12}}><input type="radio" name="progress-recipient" checked={progressRecipient === 'client'} onChange={() => setProgressRecipient('client')} /> Client’s saved email ({invoice.email || invoice.customer?.email || 'No email saved'})</label>
+                <label style={{display:'block',marginBottom:12}}><input type="radio" name="progress-recipient" checked={progressRecipient === 'other'} onChange={() => setProgressRecipient('other')} /> Someone else</label>
+                {progressRecipient === 'other' && <><label htmlFor="progress-recipient-email">Billing recipient email</label><input id="progress-recipient-email" type="email" autoComplete="email" value={progressEmail} onChange={e => setProgressEmail(e.target.value)} placeholder="designer@example.com" /><p>Only this address receives the request. The client’s saved email stays unchanged.</p></>}
+              </fieldset>
               <label htmlFor="progress-percentage">Percentage of invoice total</label>
               <input id="progress-percentage" type="number" min="0.01" max="100" step="0.01" value={progressPercent} onChange={e => setProgressPercent(e.target.value)} disabled={sending} />
               <p>Progress payment requested: <strong>{fmtMoney(Math.round(Number(invoice.grandTotal) * Number(progressPercent)) / 100)}</strong></p>
@@ -1413,7 +1421,7 @@ const previewUrl = invoice?.id
             </div>
             <div className="payment-dialog-actions">
               <button className="btn" disabled={sending} onClick={() => setProgressOpen(false)}>Cancel</button>
-              <button className="btn primary" disabled={sending || !(Number(progressPercent) > 0 && Number(progressPercent) <= 100) || Math.round(Number(invoice.grandTotal) * Number(progressPercent)) > Math.round(balanceDue * 100)} onClick={() => handleSendInvoice('progress')}>{sending ? 'Sending…' : 'Email Progress Payment'}</button>
+              <button className="btn primary" disabled={sending || (progressRecipient === 'other' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(progressEmail.trim())) || !(Number(progressPercent) > 0 && Number(progressPercent) <= 100) || Math.round(Number(invoice.grandTotal) * Number(progressPercent)) > Math.round(balanceDue * 100)} onClick={() => handleSendInvoice('progress')}>{sending ? 'Sending…' : 'Email Progress Payment'}</button>
             </div>
           </div>
         </CrmModal>}
