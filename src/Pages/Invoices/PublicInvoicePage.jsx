@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import netlifyIdentity from "netlify-identity-widget";
 import { getJobTypeLabel } from "../../utils/jobTypeLabel";
+import ProgressPaymentModal from '../../Components/ProgressPaymentModal';
 import PdfPrintPreview from "../../Components/PdfPrintPreview";
 import { downloadPdfBlob, fetchPdf } from "../../utils/pdfBrowser";
 
@@ -44,6 +45,7 @@ export default function PublicInvoicePage() {
   const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const payProgress = async () => {
     setPaying(true); setPaymentError('');
@@ -295,13 +297,11 @@ export default function PublicInvoicePage() {
 
             <div className="bill-card">
               <div className="section-kicker">Invoice Summary</div>
-              {invoice.progressPayment && <p><strong>{invoice.paymentDue > 0 ? 'Progress Payment requested' : 'Progress Payment received'}: {fmtMoney(invoice.paymentDue > 0 ? invoice.paymentDue : invoice.progressPayment.amountCents / 100)}</strong><br />{invoice.progressPayment.percentage}% of the invoice total. This is a partial payment toward your job; the full remaining balance is shown below.</p>}
-              {token && invoice.progressPaymentAvailable && invoice.paymentDue > 0 && <div className="progress-payment-action no-print">
-                <button type="button" disabled={paying} onClick={payProgress}>{paying ? 'Opening secure checkout…' : `Pay ${fmtMoney(invoice.paymentDue)}`}</button>
-                <p>Card processing fee: {fmtMoney(invoice.progressCharge.fee)} · Total at checkout: <strong>{fmtMoney(invoice.progressCharge.total)}</strong></p>
-                <p>You’ll review and confirm your payment in secure checkout.</p>
+              {invoice.progressPayment && <div className="progress-payment-action">
+                <p>{invoice.paymentDue > 0 ? 'Progress payment requested' : 'Progress payment received'}</p>
+                {token && invoice.paymentDue > 0 && !['draft','void','voided','cancelled','canceled'].includes(invoice.status) && <button type="button" className="no-print" onClick={() => { setPaymentError(''); setPaymentOpen(true); }}>Pay {fmtMoney(invoice.paymentDue)}</button>}
               </div>}
-              {paymentError && <p role="alert">{paymentError}</p>}
+              {paymentOpen && <ProgressPaymentModal invoice={invoice} busy={paying} error={paymentError} onCard={payProgress} onClose={() => setPaymentOpen(false)} />}
               <div className="summary-list">
                 <div className="summary-row">
                   <span>Total</span>
