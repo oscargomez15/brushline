@@ -43,6 +43,17 @@ export default function PublicInvoicePage() {
 
   const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const payProgress = async () => {
+    setPaying(true); setPaymentError('');
+    try {
+      const res = await fetch('/.netlify/functions/create-progress-checkout', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id,t:token,expectedAmount:invoice.progressCharge.depositCents,expectedTotal:invoice.progressCharge.totalCents,requestCreatedAt:invoice.progressPayment.createdAt})});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Unable to start payment.');
+      window.location.assign(data.url);
+    } catch (error) { setPaymentError(error.message); setPaying(false); }
+  };
   const [err, setErr] = useState("");
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [printPreviewUrl, setPrintPreviewUrl] = useState("");
@@ -285,6 +296,12 @@ export default function PublicInvoicePage() {
             <div className="bill-card">
               <div className="section-kicker">Invoice Summary</div>
               {invoice.progressPayment && <p><strong>{invoice.paymentDue > 0 ? 'Progress Payment requested' : 'Progress Payment received'}: {fmtMoney(invoice.paymentDue > 0 ? invoice.paymentDue : invoice.progressPayment.amountCents / 100)}</strong><br />{invoice.progressPayment.percentage}% of the invoice total. This is a partial payment toward your job; the full remaining balance is shown below.</p>}
+              {token && invoice.progressPaymentAvailable && invoice.paymentDue > 0 && <div className="progress-payment-action no-print">
+                <button type="button" disabled={paying} onClick={payProgress}>{paying ? 'Opening secure checkout…' : `Pay ${fmtMoney(invoice.paymentDue)}`}</button>
+                <p>Card processing fee: {fmtMoney(invoice.progressCharge.fee)} · Total at checkout: <strong>{fmtMoney(invoice.progressCharge.total)}</strong></p>
+                <p>You’ll review and confirm your payment in secure checkout.</p>
+              </div>}
+              {paymentError && <p role="alert">{paymentError}</p>}
               <div className="summary-list">
                 <div className="summary-row">
                   <span>Total</span>
@@ -392,6 +409,8 @@ export default function PublicInvoicePage() {
 }
 
 const styles = `
+.progress-payment-action{margin:18px 0}.progress-payment-action button{border:0;border-radius:12px;background:#ffb84d;color:#071533;font:inherit;font-weight:800;padding:14px 24px;cursor:pointer;min-height:48px}.progress-payment-action button:disabled{opacity:.6;cursor:wait}.progress-payment-action p{font-size:13px;line-height:1.6;color:#475569;margin:8px 0}
+
   * {
     box-sizing: border-box;
   }

@@ -7,7 +7,7 @@ function safeStr(v) {
 function json(statusCode, body) {
   return {
     statusCode,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
     body: JSON.stringify(body),
   };
 }
@@ -43,6 +43,8 @@ exports.handler = async (event) => {
       return json(403, { error: "Invalid token" });
     }
 
+    const progressDue = require('../../src/utils/progressPayment').progressPaymentDue(invoice);
+    const progressCharge = progressDue > 0 ? require('../../src/utils/depositFees').depositCharge(progressDue / 100, 'card') : null;
     const safeInvoice = {
       id: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
@@ -63,6 +65,8 @@ exports.handler = async (event) => {
       depositPaid: invoice.depositPaid || 0,
       balanceDue: invoice.balanceDue || 0,
       progressPayment: invoice.progressPayment || null,
+      progressCharge,
+      progressPaymentAvailable: Boolean(progressCharge && progressDue >= 50 && !["draft","void","voided","cancelled","canceled"].includes(invoice.status) && require("./_whop").whopConfig().ok),
       paymentDue: require('../../src/utils/progressPayment').progressPaymentDue(invoice) / 100,
       notes: invoice.notes || "",
       terms: invoice.terms || "",

@@ -90,7 +90,6 @@ function buildInvoiceEmailHtml({
           Thank you for choosing ${safe(companyName || "Brushline Services")}. You can review your invoice online using the button below.
         </p>
 
-        ${progressPayment ? `<p><strong>Progress Payment (${safe(progressPayment.percentage)}% of invoice total): ${money(progressPayment.amountCents / 100)}</strong></p><p>This is a partial payment toward your job. The full invoice balance is shown below.</p>` : ''}
         <!-- SUMMARY CARD -->
         <div style="background:#f8fafc;border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:18px 16px;margin:0 0 22px;">
 
@@ -112,7 +111,15 @@ function buildInvoiceEmailHtml({
             </div>
           </div>
 
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">
+          ${progressPayment ? `<div style="background:#071533;color:#ffffff;border-radius:12px;padding:16px;margin-bottom:16px;">
+            <div style="font-size:12px;font-weight:700;letter-spacing:.04em;">Progress payment requested · ${safe(progressPayment.percentage)}%</div>
+            <div style="font-size:30px;font-weight:800;margin:8px 0;">${safe(money(progressPayment.amountCents / 100))}</div>
+            <div style="font-size:13px;color:#e2e8f0;">Due: ${safe(dueDate || 'Upon receipt')}</div>
+          </div>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+            <td style="width:50%;font-size:13px;color:#6b7280;">Invoice total<br/><strong style="font-size:18px;color:#0f172a;">${safe(money(total))}</strong></td>
+            <td style="width:50%;font-size:13px;color:#6b7280;">Remaining balance<br/><strong style="font-size:18px;color:#0f172a;">${safe(money(balanceDue))}</strong></td>
+          </tr></table><p style="font-size:12px;color:#6b7280;margin:12px 0 0;">The requested payment is part of the remaining balance.</p>` : `          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">
             <tr>
               <td valign="top" style="width:33.33%;padding:0 12px 0 0;">
                 <div style="font-size:12px;font-weight:900;color:#6b7280;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;">
@@ -141,7 +148,7 @@ function buildInvoiceEmailHtml({
                 </div>
               </td>
             </tr>
-          </table>
+          </table>`}
         </div>
 
         <!-- CTA -->
@@ -149,7 +156,7 @@ function buildInvoiceEmailHtml({
           <a
             href="${safe(invoiceUrl)}"
             style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:800;font-size:14px;line-height:1.4;padding:12px 16px;border-radius:12px;">
-            ${progressPayment ? 'View Progress Payment' : 'View Invoice'}
+            ${progressPayment ? `View &amp; Pay ${safe(money(progressPayment.amountCents / 100))}` : 'View Invoice'}
           </a>
         </div>
 

@@ -48,9 +48,13 @@ test('rounds once to cents and supports fractional percentages', () => {
 });
 test('emails progress subject, percentage, amount, and invoice PDF without altering totals', async () => {
   expect((await handler(request(), context)).statusCode).toBe(200);
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Progress Payment from Brushline Services', text: expect.stringContaining('25% of the invoice total — $1,000.00'), html: expect.stringContaining('Progress Payment (25%'), attachments: expect.any(Array) }));
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Progress Payment from Brushline Services', text: expect.stringContaining('25% of the invoice total — $1,000.00'), html: expect.stringContaining('Progress payment requested · 25%'), attachments: expect.any(Array) }));
   expect(invoice).toMatchObject({ grandTotal: 4000, depositPaid: 1000, balanceDue: 3000 });
   expect(payableCents(invoice)).toBe(100000);
+  const html = send.mock.calls[0][0].html;
+  expect(html.indexOf('Progress payment requested')).toBeGreaterThan(html.indexOf('<!-- SUMMARY CARD -->'));
+  expect(html).toContain('Remaining balance');
+  expect(html).toContain('View &amp; Pay $1,000.00');
 });
 test('rejects stale totals before sending', async () => {
   invoice.depositPaid = 1500;

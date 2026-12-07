@@ -86,12 +86,10 @@ async function loadDocument(kind, id, requested, { siteID, token }) {
   };
 }
 
-exports.handler = async (event, context) => {
+async function createLink(event, user, { progress = false } = {}) {
   try {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
 
-    const user = context?.clientContext?.user;
-    if (!user) return json(401, { error: "Please log in again." });
 
     const whop = whopConfig();
     const siteID = process.env.NETLIFY_SITE_ID;
@@ -119,6 +117,7 @@ exports.handler = async (event, context) => {
     const found = await loadDocument(kind, id, requested, { siteID, token });
     if (found.error) return json(found.status, { error: found.error });
     const doc = found.doc;
+    if (progress) { doc.title = `Progress Payment ${doc.number}`; doc.what = 'Progress payment'; }
 
     const charge = depositCharge(doc.amountCents / 100, "card");
     const summary = {
@@ -212,4 +211,12 @@ exports.handler = async (event, context) => {
       error: fromWhop ? `Whop couldn't create the link (${err.message}). Please try again.` : "Couldn't create the Tap to Pay link. Please try again.",
     });
   }
+};
+
+exports.createLink = createLink;
+exports.handler = (event, context) => {
+  if (event.httpMethod !== 'POST') return Promise.resolve(json(405, { error: 'Method not allowed' }));
+  const user = context?.clientContext?.user;
+  if (!user) return Promise.resolve(json(401, { error: 'Please log in again.' }));
+  return createLink(event, user);
 };
