@@ -1,4 +1,24 @@
-.labor-calculator-trigger { margin-top: 8px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #eff6ff; color: #1d4ed8; cursor: pointer; font: inherit; }
+.quick-item-price-field .labor-calculator-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 850;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, .2);
+}
+.quick-item-price-field .labor-calculator-trigger:hover { background: #1d4ed8; }
+.quick-item-price-field .labor-calculator-trigger:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
 .labor-calculator-modal { width: 560px; padding: 24px; }
 .labor-calculator-modal p { color: #64748b; font-size: 14px; line-height: 1.6; }
 .labor-calculator-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

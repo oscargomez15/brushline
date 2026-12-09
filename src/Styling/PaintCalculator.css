@@ -1536,8 +1536,9 @@
 
 .quick-estimator {
   width: 100%;
-  max-width: 980px;
-  margin: 0 auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
 }
 
 .quick-estimator-heading {
