@@ -1,0 +1,10 @@
+.labor-calculator-trigger { margin-top: 8px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #eff6ff; color: #1d4ed8; cursor: pointer; font: inherit; }
+.labor-calculator-modal { width: 560px; padding: 24px; }
+.labor-calculator-modal p { color: #64748b; font-size: 14px; line-height: 1.6; }
+.labor-calculator-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.labor-calculator-fields label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; }
+.labor-calculator-fields input { width: 100%; min-width: 0; }
+.labor-calculator-results { display: grid; gap: 12px; padding: 16px; background: #f0fdf4; border-radius: 12px; }
+.labor-calculator-results span { display: flex; justify-content: space-between; gap: 12px; }
+.labor-calculator-results span:last-child { border-top: 1px solid #bbf7d0; padding-top: 12px; font-size: 18px; }
+@media (max-width: 480px) { .labor-calculator-fields { grid-template-columns: 1fr; } .labor-calculator-modal { padding: 20px; } }

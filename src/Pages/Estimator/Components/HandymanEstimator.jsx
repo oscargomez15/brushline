@@ -1,5 +1,6 @@
 import "../../../Styling/CrmLoading.css";
 import CrmModal from "../../../Components/CrmModal";
+import LaborPriceCalculator from "./LaborPriceCalculator";
 import { showNotice } from "../../../Components/CrmDialog";
 import React, { useEffect, useMemo, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
@@ -410,6 +411,7 @@ export default function HandymanEstimator({
                 className="dim-input handyman-price-input"
               />
             </div>
+            <LaborPriceCalculator onApply={price => updateRow(it.id, { price })} />
           </div>
 
           <button

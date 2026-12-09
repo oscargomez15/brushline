@@ -28,6 +28,7 @@ export const Estimator = () => {
     () => localStorage.getItem("estimateMethod") || ""
   );
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
+  const [notesModalOpen, setNotesModalOpen] = useState(false);
   const [draftSavedMessage, setDraftSavedMessage] = useState("");
   const [internalNotes, setInternalNotes] = useState(
     () => readEstimateDraft()?.internalNotes || ""
@@ -450,6 +451,21 @@ export const Estimator = () => {
           </button>
         )}
 
+        <button type="button" className="estimate-notes-mobile-button" onClick={() => setNotesModalOpen(true)}>
+          ✎ Internal Notes{internalNotes.trim() ? ' · View / edit' : ' · Add notes'}
+        </button>
+        {notesModalOpen && <CrmModal label="Internal Notes" onMouseDown={() => setNotesModalOpen(false)}>
+          <div className="estimate-notes-modal">
+            <h2>Internal Notes</h2>
+            <p>For your team only. Not shown on the customer quote or PDF.</p>
+            <textarea aria-label="Internal notes" className="estimate-notes-textarea" value={internalNotes} onChange={handleInternalNotesChange} rows={10} maxLength={10000} />
+            <div className="estimate-notes-footer">
+              <span>{internalNotes.length.toLocaleString()} / 10,000</span>
+              <span>{isEditing ? 'Saved when estimate is updated' : 'Included in your draft'}</span>
+            </div>
+            <div className="crm-dialog-actions"><button type="button" className="crm-dialog-primary" onClick={() => setNotesModalOpen(false)}>Done</button></div>
+          </div>
+        </CrmModal>}
         <div className="estimator-main-grid">
         <div className="sub-heading">
           {jobType === "interior" && estimateMethod === "quick" ? (

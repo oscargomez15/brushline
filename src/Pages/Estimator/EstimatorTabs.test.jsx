@@ -17,6 +17,22 @@ beforeEach(() => {
   localStorage.setItem('estimateCustomer', JSON.stringify({ firstName: 'Test', lastName: 'Customer', address: 'Test address' }));
 });
 
+test('notes modal keeps edits in the draft and restores focus on Escape', () => {
+  render(<MemoryRouter><Estimator /></MemoryRouter>);
+  const trigger = screen.getByRole('button', { name: /Internal Notes/ });
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.change(screen.getByLabelText('Internal notes'), { target: { value: 'Allow extra prep time' } });
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(JSON.parse(localStorage.getItem('estimateDraft')).internalNotes).toBe('Allow extra prep time');
+  fireEvent.click(trigger);
+  expect(screen.getByLabelText('Internal notes').value).toBe('Allow extra prep time');
+  fireEvent.click(screen.getByText('Done'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 test('switching estimate tabs preserves calculator and unsaved cost inputs and supports keyboard navigation', async () => {
   const quote = { id: 'q1', quoteNumber: 'Q1', clientName: 'Customer', jobType: 'interior', grandTotal: 5000, estimatorData: { areas: [] } };
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ quote, plan: null, revision: 0 }) });
