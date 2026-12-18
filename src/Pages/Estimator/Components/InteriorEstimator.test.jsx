@@ -14,3 +14,23 @@ test('parent draft echoes do not reset areas or continuously re-save',async()=>{
 
 test('perimeter trim uses production width, while legacy manual trim keeps its width',()=>{expect(computeAreaCalc({...area,trimMeasurement:'perimeter'},{trimRate:5,trimWidthIn:6}).trimSqft).toBe(22);expect(computeAreaCalc(area,{trimRate:5,trimWidthIn:6}).trimSqft).toBe(5);});
 test('editing replaces an area and private productivity never enters the quote payload',async()=>{render(<MemoryRouter><InteriorEstimator customer={{firstName:'Test'}} initialAreas={[area]}/></MemoryRouter>);await waitFor(()=>expect(screen.getByRole('button',{name:/Generate Client Quote/}).disabled).toBe(false));expect(screen.queryByText('Expand')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Edit area'}));fireEvent.change(screen.getByLabelText('Client-facing label'),{target:{value:'Renamed room'}});fireEvent.click(screen.getByRole('button',{name:'Save area'}));expect(screen.getAllByRole('button',{name:'Edit area'})).toHaveLength(1);fireEvent.click(screen.getByRole('button',{name:/Generate Client Quote/}));await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(2));const body=fetch.mock.calls[1][1].body;expect(JSON.parse(body).scopeItems[0].areaName).toBe('Renamed room');expect(body).not.toMatch(/loadedHourlyCost|wallSqftPerHour|crewSize/);});
+
+test('measured interior offers complete Good, Better and Best scopes with increasing prices', async () => {
+  render(<MemoryRouter><InteriorEstimator customer={{firstName:'Test'}} initialAreas={[area]}/></MemoryRouter>);
+  const submit = screen.getByRole('button', {name:/Generate Client Quote/});
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(screen.getByLabelText('Offer Good / Best packages'));
+  fireEvent.click(screen.getByLabelText('Include Better package'));
+  for (const tier of ['Better','Best']) {
+    fireEvent.change(screen.getByLabelText(tier + ' — complete scope'), {target:{value:tier + ' scope'}});
+    fireEvent.change(screen.getByLabelText(tier + ' — total price ($)'), {target:{value:'5000'}});
+  }
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Best — total price ($)'), {target:{value:'6000'}});
+  fireEvent.click(submit);
+  await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(2));
+  const payload = JSON.parse(fetch.mock.calls[1][1].body);
+  expect(payload.scopePackages.map(p=>p.key)).toEqual(['good','better','best']);
+  expect(payload.scopePackages[0].scopeItems[0].scope).toEqual(['Walls','Trim']);
+  expect(payload.scopePackages[1].lineItems[0].description).toBe('Better scope');
+});

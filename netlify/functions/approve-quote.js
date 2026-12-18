@@ -234,7 +234,7 @@ exports.handler = async (event) => {
     if (!expiration.canApprove) return json(409, { error: expiration.expired ? "This quote has expired. Please contact Brushline for an updated quote." : "This quote cannot be approved. Please contact Brushline.", code: expiration.expired ? "QUOTE_EXPIRED" : "QUOTE_UNAVAILABLE" });
     let quoteToApprove = { ...quote };
 
-    if (quote.jobType === "exterior") {
+    if (quote.jobType === "exterior" && !quote.scopePackages?.some(p => p.key === "good")) {
 
       const excludedIndexes = Array.isArray(exteriorExcludedAddOns)
         ? exteriorExcludedAddOns.map(Number)

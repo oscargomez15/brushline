@@ -182,7 +182,8 @@ export default function QuotePage() {
   );
   const newPaintCost = gallons * Number(selectedPaint?.pricePerGallon || 0);
 
-  const paintPriceDifference = newPaintCost - originalPaintCost;
+  const fixedPackages = quote?.scopePackages?.some(p => p.key === 'good');
+  const paintPriceDifference = fixedPackages ? 0 : newPaintCost - originalPaintCost;
   const isExterior = quote?.jobType === "exterior";
 
   const exteriorAddOns = isExterior
@@ -207,7 +208,7 @@ export default function QuotePage() {
   }, 0);
 
 
-const displayedGrandTotal = isApproved
+const displayedGrandTotal = isApproved || fixedPackages
   ? Number(quote?.grandTotal || 0)
   : Number(quote?.grandTotal || 0) +
     paintPriceDifference -
@@ -933,7 +934,7 @@ const paintOptions = allowedPaintKeys
                           {fmtMoney(item.price)}
                         </span>
 
-                        {(quote.jobType !== "general_install" || !pkgs.length) && <button
+                        {!fixedPackages && <button
                           type="button"
                           className={`quote-toggle-line-btn ${isExcluded ? "restore" : ""}`}
                           onClick={() => handleToggleLineItem(i)}
@@ -1036,7 +1037,7 @@ const paintOptions = allowedPaintKeys
             </div>
           ) : null}
 
-          {isDetailedInteriorQuote && paintOptions.length > 0 && (
+          {!fixedPackages && isDetailedInteriorQuote && paintOptions.length > 0 && (
             <div className="paint-section">
               <div className="pkg-head">
                 <div className="pkg-title">Select Your Paint Line</div>
@@ -1155,7 +1156,8 @@ const paintOptions = allowedPaintKeys
                     <button
                       type="button"
                       className="quote-scope-line-toggle"
-                      disabled={isApproved}
+                      hidden={fixedPackages}
+                      disabled={isApproved || fixedPackages}
                       onClick={() => {
                         if (isApproved) return;
 
@@ -1182,7 +1184,7 @@ const paintOptions = allowedPaintKeys
             </div>
           )}
 
-          {isDetailedExteriorQuote && (
+          {!fixedPackages && isDetailedExteriorQuote && (
             <section className={`paint-section ${isApproved ? "is-locked" : ""}`}>              <div className="pkg-head">
                 <div className="pkg-title">Select Your Exterior Paint Line</div>
                 <div className="pkg-subtitle">
@@ -1243,7 +1245,7 @@ const paintOptions = allowedPaintKeys
               </div>
             </section>
           )}
-          {(!quote.lineItems?.length || (quote.jobType === "general_install" && showPkgs.length > 0)) ? (
+          {showPkgs.length > 0 ? (
           <div className="pkg-section">
             <div className="pkg-head">
               <div className="pkg-title">Select Your Package</div>
@@ -1268,14 +1270,21 @@ const paintOptions = allowedPaintKeys
                   );
 
                 // Normalize into 3 package names you want
-                const name = quote.jobType === "general_install" ? p.label :
+                const name = fixedPackages ? p.label :
                   p.key === "walls_only"
                     ? "Walls Only"
                     : p.key === "walls_ceilings"
                       ? "Walls and Ceiling"
                       : "Walls, Ceiling, Baseboard and Doors";
 
-                const features = quote.jobType === "general_install" ? (p.lineItems || []).map(item => ({label: `${item.title}: ${item.description}`, included:true})) : FEATURES_BY_KEY[p.key] ?? [];
+                const features = p.measured ? [
+                  ...(p.scopeItems || []).map(area => ({
+                    label: [area.areaName, [...area.scope, ...(area.extras || []).map(extra => extra.label)].join(', ')].join(': '),
+                    included: true
+                  })),
+                  ...(quote.exteriorScope?.additionalDetails ? [{ label: quote.exteriorScope.additionalDetails, included: true }] : []),
+                  { label: 'Paint: ' + (quote.exterior?.paintLabel || quote.exterior?.paintType || quote.estimatorData?.paintGrade || 'As specified'), included: true }
+                ] : fixedPackages ? (p.lineItems || []).map(item => ({label: `${item.title}: ${item.description}`, included:true})) : FEATURES_BY_KEY[p.key] ?? [];
 
                 return (
                     <button

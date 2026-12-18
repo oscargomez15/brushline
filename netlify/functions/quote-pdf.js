@@ -72,7 +72,7 @@ exports.handler = async (event, context) => {
     // GET -> return stored pdf unless force=true
     if (method === "GET") {
       let pdfBase64 = null;
-      if (!force && !(quote.jobType === "general_install" && quote.scopePackages?.length)) {
+      if (!force && !(quote.scopePackages?.length)) {
         try {
           pdfBase64 = await pdfsStore.get(id, { type: "text" });
         } catch (err) {

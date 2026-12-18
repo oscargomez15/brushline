@@ -34,8 +34,8 @@ exports.handler = async (event, context) => {
     const pkg = (quote.scopePackages || []).find((p) => p.key === packageKey);
     if (!pkg) return json(400, { error: "Invalid packageKey" });
 
-    const isInstall = quote.jobType === 'general_install';
-    if (isInstall && (!['good','best'].includes(packageKey) || !Array.isArray(pkg.lineItems) || !pkg.lineItems.length || !Number.isFinite(Number(pkg.total)) || Number(pkg.total)<=0)) return json(400, {error:'Invalid installation package'});
+    const fixed = quote.scopePackages.some(p => p.key === 'good');
+    if (fixed && (!['good','better','best'].includes(packageKey) || !(pkg.measured ? pkg.scopeItems?.length : pkg.lineItems?.length) || !Number.isFinite(Number(pkg.total)) || Number(pkg.total) <= 0)) return json(400, {error:'Invalid package'});
     const allowed = packageScope(packageKey);
 
     // Update scopeItems to match selected package (for display)
@@ -47,15 +47,15 @@ exports.handler = async (event, context) => {
     }));
 
     const packageTotal = Number(pkg.total) || 0;
-    const paintAdjustment = isInstall ? 0 : Number(quote.paintAdjustment) || 0;
+    const paintAdjustment = fixed ? 0 : Number(quote.paintAdjustment) || 0;
 
     const updated = {
       ...quote,
       selectedPackageKey: packageKey,
       grandTotal: packageTotal + paintAdjustment,
       packageBaseTotal: packageTotal,
-      scopeItems: isInstall ? [] : updatedScopeItems,
-      ...(isInstall ? {lineItems: pkg.lineItems.map(item=>({...item,excluded:false}))} : {}),
+      scopeItems: fixed ? (pkg.scopeItems || []) : updatedScopeItems,
+      ...(fixed ? {lineItems: pkg.lineItems.map(item=>({...item,excluded:false}))} : {}),
 
       // require re-approval after scope change
       status: "awaiting_approval",
@@ -78,7 +78,13 @@ exports.handler = async (event, context) => {
       });
     } catch {}
 
-    return json(200, { ok: true, quote: updated });
+    const visible = { ...updated };
+    if (!context?.clientContext?.user) {
+      delete visible.internalNotes;
+      delete visible.priceNotificationHistory;
+      delete visible.lastPriceNotificationAt;
+    }
+    return json(200, { ok: true, quote: visible });
   } catch (err) {
     console.error("apply-package crashed:", err);
     return json(500, { error: "apply-package failed", message: err?.message || String(err) });

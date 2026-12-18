@@ -1,3 +1,4 @@
+import PackageOptions, { usePackageOptions } from './PackageOptions';
 import { showNotice } from "../../../Components/CrmDialog";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import AreaWizard from "./AreaWizard";
@@ -56,9 +57,11 @@ export const InteriorEstimator = ({
   initialPricing = null,
   initialPaintGrade = null,
   draftData = null,
+  initialQuote,
   onDraftChange,
   internalNotes = "",
 }) => {
+    const editor = usePackageOptions(initialQuote || draftData);
     const navigate = useNavigate();
     const draftEstimator = draftData?.estimatorData || {};
     const restoredAreas = useMemo(
@@ -107,6 +110,7 @@ export const InteriorEstimator = ({
     if (!onDraftChange || ratesLoading || (ratesError && !hasSavedPricing)) return;
     const timeout = setTimeout(() => {
       onDraftChange({
+        packageDraft: editor.options,
         jobType: "interior",
         customer,
         estimatorData: {
@@ -129,7 +133,7 @@ export const InteriorEstimator = ({
     return () => clearTimeout(timeout);
   }, [
     areas, trimWidthIn, trimPricePerLf, baseboardPricePerLf, ceilingPricePerSqft, customer, doorPrice,
-    isColorChange, materialsMarkupPct, onDraftChange, paintGrade,
+    isColorChange, materialsMarkupPct, onDraftChange, paintGrade, editor.options,
     wallPricePerSqft, wallSheen, ratesLoading, ratesError, hasSavedPricing,
   ]);
 
@@ -366,8 +370,8 @@ function detectPackageKey(areas) {
     internalNotes,
     scopeItems,
 
-    selectedPackageKey,
-    scopePackages,
+    lineItems: [],
+    ...editor.build({ total: finalGrandTotal, scopeItems, measured: true }, { selectedPackageKey, scopePackages }),
 
     estimatorData: {
       areas,
@@ -437,6 +441,7 @@ function detectPackageKey(areas) {
   return (
     <div>
     <h1>Interior Estimator</h1>
+    <PackageOptions editor={editor} total={finalGrandTotal} measured />
     {areaDraft && <AreaWizard initialArea={areaDraft} editing={areas.some(a=>a.id===areaDraft.id)} trimWidthIn={trimWidthIn} onClose={()=>setAreaDraft(null)} onSave={area=>{setAreas(previous=>previous.some(a=>a.id===area.id)?previous.map(a=>a.id===area.id?area:a):[...previous,area]);setAreaDraft(null);}} />}
                 <p>This tool is to be used exclusively by Authorized Employees.</p>
     
@@ -544,7 +549,7 @@ function detectPackageKey(areas) {
     
               <InternalProductionSummary calcs={perArea} rates={{...DEFAULT_RATES,...rateDefaults}} paintCost={totalPaintMaterialCost} materialsCharge={totalMaterialsWithMarkup} loading={ratesLoading} error={ratesError} />
             </form>
-            <button type="button" className="generate-btn add" disabled={ratesLoading || Boolean(ratesError && !hasSavedPricing)} onClick={handleGenerateQuote}>
+            <button type="button" className="generate-btn add" disabled={!editor.valid(finalGrandTotal) || ratesLoading || Boolean(ratesError && !hasSavedPricing)} onClick={handleGenerateQuote}>
             Generate Client Quote
             </button>
     </div>

@@ -1,3 +1,4 @@
+import PackageOptions, { usePackageOptions } from './PackageOptions';
 import { showNotice } from "../../../Components/CrmDialog";
 import React, { useEffect, useMemo, useState } from "react";
 import netlifyIdentity from "netlify-identity-widget";
@@ -67,6 +68,7 @@ export default function ExteriorEstimator({
 }) {
   
   const navigate = useNavigate();
+  const editor = usePackageOptions(existingQuote);
   const exteriorData = existingQuote?.exterior || {};
   const [showSummary, setShowSummary] = useState(false);
   const [materialMarkup, setMaterialMarkup] = useState(
@@ -85,7 +87,7 @@ export default function ExteriorEstimator({
 
   const method = existingQuote?.id ? "PUT" : "POST";
   const [addOns, setAddons] = useState(() => {
-  const extras = existingQuote?.scopeItems?.[0]?.extras || [];
+  const extras = existingQuote?.scopePackages?.find(p => p.key === 'good')?.scopeItems?.[0]?.extras || existingQuote?.scopeItems?.[0]?.extras || [];
 
   return extras.map((item) => ({
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -127,6 +129,7 @@ export default function ExteriorEstimator({
     if (!onDraftChange || mode === "edit") return;
     const timeout = setTimeout(() => {
       onDraftChange({
+        packageDraft: editor.options,
         jobType: "exterior",
         customer,
         exterior: {
@@ -146,7 +149,7 @@ export default function ExteriorEstimator({
     return () => clearTimeout(timeout);
   }, [
     addOns, customer, exteriorAdditionalDetails, exteriorScopeTitle,
-    materialMarkup, mode, onDraftChange, paintType, pricePerSqft,
+    materialMarkup, mode, onDraftChange, editor.options, paintType, pricePerSqft,
     sides, soffitHeight,
   ]);
 
@@ -236,7 +239,7 @@ export default function ExteriorEstimator({
   };
 
  const handleGenerateQuote = async () => {
-  if (!canCreate) return;
+  if (!canCreate || !editor.valid(grandTotal)) return;
 
   const user = netlifyIdentity.currentUser();
   const token = user ? await user.jwt() : null;
@@ -275,6 +278,8 @@ export default function ExteriorEstimator({
     note: "Thanks for having us out — excited about this project!",
     internalNotes,
     scopeItems: buildScopeItems(),
+    lineItems: [],
+    ...editor.build({ total: grandTotal, scopeItems: buildScopeItems(), measured: true }),
 
     exterior: {
       primerType: "Sherwin Williams Loxon Primer",
@@ -381,6 +386,7 @@ const grandTotal = useMemo(() => {
       <div className="content-wrapper">
         <div className="sub-heading">
           <h1>Exterior Estimator</h1>
+          <PackageOptions editor={editor} total={grandTotal} measured />
           <p>Enter each side length and soffit height. We’ll estimate sqft + paint gallons.</p>
 
           <div className="price-inputs">
@@ -601,7 +607,7 @@ const grandTotal = useMemo(() => {
           type="button"
           className="generate-btn add"
           onClick={handleGenerateQuote}
-          disabled={!canCreate}
+          disabled={!canCreate || !editor.valid(grandTotal)}
           style={{ opacity: canCreate ? 1 : 0.6 }}
         >
           Generate Client Quote

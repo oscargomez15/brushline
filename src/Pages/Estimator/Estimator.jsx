@@ -63,7 +63,7 @@ export const Estimator = () => {
     if (!editingQuoteData?.id) return;
     if (!["interior", "exterior"].includes(editingQuoteData.jobType)) return;
 
-    const method = editingQuoteData.estimatorData ? "detailed" : "quick";
+    const method = editingQuoteData.estimatorData || editingQuoteData.exterior ? "detailed" : "quick";
     setJobType(editingQuoteData.jobType);
     setEstimateMethod(method);
     setStep("calculator");
@@ -490,6 +490,7 @@ export const Estimator = () => {
             <InteriorEstimator
               key={editingQuoteData?.id ? `edit-${editingQuoteData.id}` : "new-interior"}
               customer={customer}
+              initialQuote={editingQuoteData}
               initialAreas={interiorInitialAreas}
               initialPricing={interiorInitialPricing}
               initialPaintGrade={interiorInitialPaintGrade}
