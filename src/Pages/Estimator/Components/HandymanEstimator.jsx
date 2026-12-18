@@ -62,7 +62,7 @@ export default function HandymanEstimator({
 
   const editor = usePackageOptions(initialQuote);
   const [items, setItems] = useState(() => {
-    const restoredItems = initialQuote?.id ? initialQuote?.scopePackages?.find(p => p.key === 'good')?.lineItems || initialQuote?.lineItems : initialQuote?.lineItems;
+    const restoredItems = initialQuote?.id ? initialQuote?.scopePackages?.find(p => p.key === (initialQuote?.estimatePackageKey || 'good'))?.lineItems || initialQuote?.lineItems : initialQuote?.lineItems;
     if (restoredItems?.length) {
       return restoredItems.map((it) => ({
         id: it.id || makeId(),

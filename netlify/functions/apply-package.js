@@ -34,7 +34,7 @@ exports.handler = async (event, context) => {
     const pkg = (quote.scopePackages || []).find((p) => p.key === packageKey);
     if (!pkg) return json(400, { error: "Invalid packageKey" });
 
-    const fixed = quote.scopePackages.some(p => p.key === 'good');
+    const fixed = quote.scopePackages.some(p => ['good', 'better', 'best'].includes(p.key));
     if (fixed && (!['good','better','best'].includes(packageKey) || !(pkg.measured ? pkg.scopeItems?.length : pkg.lineItems?.length) || !Number.isFinite(Number(pkg.total)) || Number(pkg.total) <= 0)) return json(400, {error:'Invalid package'});
     const allowed = packageScope(packageKey);
 

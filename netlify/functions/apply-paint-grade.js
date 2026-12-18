@@ -43,7 +43,7 @@ exports.handler = async (event) => {
     const store = getStore("quotes", { siteID, token });
     const quote = await store.get(id, { type: "json" });
     if (!quote) return json(404, { error: "Quote not found" });
-    if (quote.scopePackages?.some(p => p.key === 'good')) return json(409, { error: 'Select a complete package instead.' });
+    if (quote.scopePackages?.some(p => ['good', 'better', 'best'].includes(p.key))) return json(409, { error: 'Select a complete package instead.' });
     if (quote.status === "approved") return json(409, { error: "Approved quotes are locked. Create a change order for additional work." });
 
     // public token validation if using public quote links

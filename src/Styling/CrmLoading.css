@@ -12,4 +12,6 @@
 @keyframes crm-dot{0%,100%{opacity:.35}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.crm-loading *{animation:none!important}}
 .install-package-editor{padding:20px;margin:20px 0;border:1px solid #bfdbfe;border-radius:16px;background:#eff6ff}
-.install-package-editor>label{font-weight:750;display:flex;align-items:center;gap:10px}.install-package-editor p{color:#475569;line-height:1.5}.install-package-fields{display:grid;gap:12px}.install-package-fields label{display:grid;gap:7px}.install-package-fields input,.install-package-fields textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
+.install-package-editor>label{font-weight:750;display:flex;align-items:center;gap:10px}.install-package-editor p{color:#475569;line-height:1.5}.install-package-fields{display:grid;gap:12px}.install-package-fields label{display:grid;gap:7px}.install-package-fields select,.install-package-fields input,.install-package-fields textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
+
+.install-package-fields { margin-top: 16px; }

@@ -19,8 +19,8 @@ test('measured interior offers complete Good, Better and Best scopes with increa
   render(<MemoryRouter><InteriorEstimator customer={{firstName:'Test'}} initialAreas={[area]}/></MemoryRouter>);
   const submit = screen.getByRole('button', {name:/Generate Client Quote/});
   await waitFor(() => expect(submit.disabled).toBe(false));
-  fireEvent.click(screen.getByLabelText('Offer Good / Best packages'));
-  fireEvent.click(screen.getByLabelText('Include Better package'));
+  fireEvent.click(screen.getByLabelText('Offer package choices'));
+  fireEvent.click(screen.getByLabelText('Include a third package'));
   for (const tier of ['Better','Best']) {
     fireEvent.change(screen.getByLabelText(tier + ' — complete scope'), {target:{value:tier + ' scope'}});
     fireEvent.change(screen.getByLabelText(tier + ' — total price ($)'), {target:{value:'5000'}});

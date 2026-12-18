@@ -87,7 +87,7 @@ export default function ExteriorEstimator({
 
   const method = existingQuote?.id ? "PUT" : "POST";
   const [addOns, setAddons] = useState(() => {
-  const extras = existingQuote?.scopePackages?.find(p => p.key === 'good')?.scopeItems?.[0]?.extras || existingQuote?.scopeItems?.[0]?.extras || [];
+  const extras = existingQuote?.scopePackages?.find(p => p.key === (existingQuote?.estimatePackageKey || 'good'))?.scopeItems?.[0]?.extras || existingQuote?.scopeItems?.[0]?.extras || [];
 
   return extras.map((item) => ({
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

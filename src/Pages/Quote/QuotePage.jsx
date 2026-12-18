@@ -182,7 +182,7 @@ export default function QuotePage() {
   );
   const newPaintCost = gallons * Number(selectedPaint?.pricePerGallon || 0);
 
-  const fixedPackages = quote?.scopePackages?.some(p => p.key === 'good');
+  const fixedPackages = quote?.scopePackages?.some(p => ['good', 'better', 'best'].includes(p.key));
   const paintPriceDifference = fixedPackages ? 0 : newPaintCost - originalPaintCost;
   const isExterior = quote?.jobType === "exterior";
 

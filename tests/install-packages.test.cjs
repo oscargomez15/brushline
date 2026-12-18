@@ -35,3 +35,13 @@ test('switching a measured upgrade back to Good restores original rooms and add-
     assert.equal(quote.lineItems.length,0);
   }
 });
+
+test('measured estimates can be Best or Better without tying the original scope to the customer selection',()=>{
+  for (const [base,other,price] of [['best','better',150],['better','good',100],['better','best',300]]) {
+    const payload={jobType:'interior',grandTotal:200,scopeItems:[{areaName:'Entry',scope:['Walls']}],estimatePackageKey:base,selectedPackageKey:other,scopePackages:[{key:base,measured:true},{key:other,lineItems:[{title:'Option',description:'Alternate scope',price}]}]};
+    normalizeInstallPackages(payload);
+    assert.equal(payload.grandTotal,price);
+    assert.equal(payload.estimatePackageKey,base);
+    assert.equal(payload.scopePackages.find(p=>p.key===base).scopeItems[0].areaName,'Entry');
+  }
+});
